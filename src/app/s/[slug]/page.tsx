@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { Store } from "@/lib/types";
+import { smsDisclosure } from "@/lib/consent";
 import { bookTransfer } from "./actions";
 
 export const metadata: Metadata = { title: "Book a transfer", robots: { index: false } };
@@ -12,9 +14,10 @@ export default async function BookingPage({ params, searchParams }: {
   const { slug } = await params;
   const { error } = await searchParams;
   const { data: store } = await supabaseAdmin().from("stores")
-    .select("id, slug, name, transfer_fee_cents, free_storage_days").eq("slug", slug).maybeSingle<Store>();
+    .select("id, slug, name, notice_name, transfer_fee_cents, free_storage_days").eq("slug", slug).maybeSingle<Store>();
   if (!store) notFound();
   const fee = (store.transfer_fee_cents / 100).toFixed(2);
+  const texts = smsDisclosure(store.notice_name);
 
   return (
     <>
@@ -28,7 +31,7 @@ export default async function BookingPage({ params, searchParams }: {
             <div><label htmlFor="name">Full name</label><input id="name" name="name" autoComplete="name" required /></div>
             <div><label htmlFor="phone">Mobile number</label><input id="phone" name="phone" inputMode="tel" autoComplete="tel" required /></div>
           </div>
-          <div><label htmlFor="email">Email (optional)</label><input id="email" name="email" type="email" autoComplete="email" /></div>
+          <div><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" /></div>
           <div className="two">
             <div><label htmlFor="firearm_type">Type</label>
               <select id="firearm_type" name="firearm_type"><option value="handgun">Handgun</option><option value="long_gun">Long gun</option></select></div>
@@ -42,7 +45,11 @@ export default async function BookingPage({ params, searchParams }: {
             <label htmlFor="website">Leave empty</label><input id="website" name="website" tabIndex={-1} autoComplete="off" />
           </div>
           <label className="check"><input type="checkbox" name="eligible" required />I am at least 21 for a handgun or 18 for a long gun, I can legally buy a firearm, and I will bring a valid photo ID.</label>
-          <p className="muted">By booking you agree to receive order updates by text. Reply STOP to opt out.</p>
+          <div className="consent">
+            <label className="check"><input type="checkbox" name="sms_ok" />{texts.label}</label>
+            <p className="fine">{texts.details} <Link href="/texting">Texting terms</Link> · <Link href="/privacy">Privacy policy</Link></p>
+            <p className="fine">Prefer email? Leave the box unchecked and add your email above.</p>
+          </div>
           <button type="submit">Book transfer</button>
         </form>
       </main>

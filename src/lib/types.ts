@@ -11,6 +11,9 @@ export interface Store {
   transfer_fee_cents: number;
   free_storage_days: number;
   pickup_hours: Record<string, string[]>;
+  terms_version: string | null;
+  terms_accepted_at: string | null;
+  terms_accepted_by: string | null;
 }
 
 export interface Checklist {
@@ -40,6 +43,11 @@ export interface Transfer {
   fee_paid: boolean;
   checklist: Checklist;
   notes: string | null;
+  sms_consent: boolean;
+  sms_consent_at: string | null;
+  sms_consent_source: "booking_page" | "tracking_page" | "staff" | "legacy_notice" | null;
+  sms_consent_text: string | null;
+  sms_opted_out_at: string | null;
 }
 
 export const STATUS_LABEL: Record<TransferStatus, string> = {

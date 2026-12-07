@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { formatSlot, upcomingSlots } from "@/lib/slots";
 import type { Store, Transfer } from "@/lib/types";
-import { choosePickup } from "./actions";
+import { canText, smsDisclosure } from "@/lib/consent";
+import { choosePickup, setTexts } from "./actions";
 
 export const metadata: Metadata = { title: "Your transfer", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -11,7 +13,7 @@ export const dynamic = "force-dynamic";
 const STEPS = ["expected", "arrived", "scheduled", "done"] as const;
 
 export default async function TrackPage({ params, searchParams }: {
-  params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; error?: string }>;
+  params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; error?: string; texts?: string }>;
 }) {
   const { token } = await params;
   const sp = await searchParams;
@@ -26,6 +28,8 @@ export default async function TrackPage({ params, searchParams }: {
   const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(iso)) : "");
   const at = STEPS.indexOf(t.status as (typeof STEPS)[number]);
   const canPick = t.status === "arrived" || t.status === "scheduled";
+  const open = t.status !== "done" && t.status !== "cancelled";
+  const texts = smsDisclosure(store.notice_name, "tracking");
 
   return (
     <>
@@ -65,6 +69,31 @@ export default async function TrackPage({ params, searchParams }: {
 
         {t.status === "scheduled" && t.pickup_at && (
           <p className="panel">See you {formatSlot(t.pickup_at, tz)}. Bring a valid photo ID. You will complete Form 4473 and the background check at the counter.</p>
+        )}
+
+        {open && (
+          <section className="card" id="updates">
+            <h2>Order updates</h2>
+            {sp.texts === "on" && <p className="panel" role="status">Texts are on.</p>}
+            {sp.texts === "off" && <p className="panel" role="status">Texts are off. You will not get more texts about this order.</p>}
+            {sp.texts === "check" && <p className="err" role="alert">Check the box to turn on texts.</p>}
+            {sp.texts === "busy" && <p className="err" role="alert">Too many changes. Try again later.</p>}
+            {canText(t) ? (
+              <form action={setTexts.bind(null, token)} className="row" style={{ justifyContent: "space-between" }}>
+                <span>Texts go to the number ending {t.customer_phone.slice(-4)}.</span>
+                <button className="alt" type="submit" name="intent" value="off">Stop texts</button>
+              </form>
+            ) : (
+              <form action={setTexts.bind(null, token)} className="stack">
+                <div className="consent">
+                  <label className="check"><input type="checkbox" name="sms_ok" />{texts.label}</label>
+                  <p className="fine">{texts.details} <Link href="/texting">Texting terms</Link> · <Link href="/privacy">Privacy policy</Link></p>
+                </div>
+                <div><button type="submit" name="intent" value="on">Turn on texts</button></div>
+              </form>
+            )}
+            {t.customer_email && <p className="muted">Email updates go to {t.customer_email}.</p>}
+          </section>
         )}
       </main>
     </>

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { staffContext } from "@/lib/staff";
 import { normalizeUsPhone } from "@/lib/phone";
 import { notify } from "@/lib/transfers";
+import { optIn, staffConsentText } from "@/lib/consent";
 import type { Transfer } from "@/lib/types";
 import { Logo } from "@/components/Logo";
 
@@ -23,6 +24,7 @@ const WalkIn = z.object({
   source: z.string().trim().max(120),
   tracking: z.string().trim().max(80),
   here: z.string().optional(),
+  sms_ok: z.string().optional(),
   notify: z.string().optional(),
 });
 
@@ -37,10 +39,14 @@ async function create(storeId: string, form: FormData) {
     store_id: store.id, customer_name: d.name, customer_phone: d.phone, customer_email: d.email || null,
     firearm_type: d.firearm_type, item_description: d.item, source: d.source || null, tracking: d.tracking || null,
     fee_cents: store.transfer_fee_cents, status: here ? "arrived" : "expected", arrived_at: here ? new Date().toISOString() : null,
+    ...(d.sms_ok === "on" ? optIn("staff", staffConsentText(store.notice_name)) : {}),
   }).select("*").single<Transfer>();
   if (error || !t) redirect(`/dashboard/new?store=${store.id}&error=${encodeURIComponent("Could not save. Check each field.")}`);
-  if (d.notify === "on") await notify(db, store, t!, here ? "arrived" : "booked");
-  redirect(`/dashboard?store=${store.id}&msg=${encodeURIComponent(`Order #${t!.number} added for ${t!.customer_name}.`)}`);
+  const sent = d.notify === "on" ? await notify(db, store, t!, here ? "arrived" : "booked") : -1;
+  const msg = sent === 0
+    ? `Order #${t!.number} added. ${t!.customer_name} has no text opt-in or email, so give them a call.`
+    : `Order #${t!.number} added for ${t!.customer_name}.`;
+  redirect(`/dashboard?store=${store.id}&msg=${encodeURIComponent(msg)}`);
 }
 
 export default async function NewTransfer({ searchParams }: { searchParams: Promise<{ store?: string; error?: string }> }) {
@@ -68,7 +74,11 @@ export default async function NewTransfer({ searchParams }: { searchParams: Prom
             <div><label htmlFor="tracking">Tracking number</label><input id="tracking" name="tracking" autoComplete="off" /></div>
           </div>
           <label className="check"><input type="checkbox" name="here" defaultChecked />It's already here (mark as arrived)</label>
-          <label className="check"><input type="checkbox" name="notify" defaultChecked />Text the customer now</label>
+          <div className="consent">
+            <label className="check"><input type="checkbox" name="sms_ok" />Customer agreed to get texts about this order</label>
+            <p className="fine">Ask first, and check this only if they said yes. They can reply STOP anytime.</p>
+          </div>
+          <label className="check"><input type="checkbox" name="notify" defaultChecked />Send the first update now (text if they agreed, email if given)</label>
           <button type="submit">Add transfer</button>
         </form>
       </main>

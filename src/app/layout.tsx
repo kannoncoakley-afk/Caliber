@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { env } from "@/lib/env";
+import { SiteFooter } from "@/components/SiteFooter";
 import "./globals.css";
 
 // Absolute base for link-preview images. Without NEXT_PUBLIC_SITE_URL, Vercel's own URL is used.
@@ -19,7 +20,7 @@ export const viewport: Viewport = { themeColor: "#1b1d21" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>{children}<SiteFooter /></body>
     </html>
   );
 }

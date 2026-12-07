@@ -22,6 +22,8 @@ close the pickup with a counter checklist.
 | Staff sign-in and store setup | `src/app/login`, `src/app/setup` |
 | Database, per-store security, status rules, audit log | `supabase/migrations/0001_init.sql` |
 | Notices by text and email with swappable providers | `src/lib/notify` |
+| Text opt-in: booking page box, staff-recorded consent, customer on/off from the order page | `src/lib/consent.ts`, `supabase/migrations/0003_consent_terms.sql` |
+| Terms acceptance at store setup and from the desk; Terms, Privacy and Texting pages | `src/lib/legal.ts`, `src/app/terms`, `src/app/privacy`, `src/app/texting` |
 
 ## Rules built into the code
 
@@ -35,6 +37,12 @@ close the pickup with a counter checklist.
 - **No compliance records.** Caliber records only that ID, Form 4473 and the background
   check were confirmed. The 4473 and NICS result stay in the store's compliance system.
 - **Nothing is deleted.** Transfers are cancelled, never deleted; every change is in the audit log.
+- **Texts only with consent.** A customer is texted only after opting in (the box on the
+  booking page, the order page, or staff recording that they agreed). The exact words they
+  agreed to, when and where are saved with the order, and opting out stops texts at once.
+  Carriers check this wording: change it only in `src/lib/consent.ts`.
+- **Terms on record.** Each store keeps the Terms version its owner accepted, when, and by whom.
+  Bump `TERMS_VERSION` in `src/lib/legal.ts` when the Terms change; owners then accept again from the desk.
 
 ## Run it
 
@@ -47,12 +55,17 @@ close the pickup with a counter checklist.
 
 Notices print to the terminal until you set `NOTIFY_SMS_PROVIDER` and `NOTIFY_EMAIL_PROVIDER`.
 
+The Terms, Privacy and Texting pages show "Caliber" and send questions to the store until
+you set `LEGAL_NAME` (the LLC's exact name) and `CONTACT_EMAIL` (a public business address)
+in Vercel. Redeploy after setting them. The pages are drafts until your lawyer reviews them.
+
 ## Tests
 
-- `npm test`: notice wording, pickup time math, phone numbers, CSV export.
+- `npm test`: notice wording, text consent rules, pickup time math, phone numbers, CSV export.
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
-  cannot delete transfers, invites and roles, the last-owner rule and rate limits.
+  cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
+  records and Terms acceptance.
   Needs Postgres installed locally.
 - `npm run typecheck` and `npm run build`.
 

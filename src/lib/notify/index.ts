@@ -43,11 +43,16 @@ export async function sendEmail(to: string, subject: string, body: string): Prom
 
 export interface Delivery { channel: "sms" | "email"; ok: boolean; error?: string }
 
-/** Sends a notice by text and, when an email is on file, by email. Never throws. */
-export async function deliver(opts: { phone: string; email: string | null; subject: string; body: string }): Promise<Delivery[]> {
+/**
+ * Sends a notice by text when `phone` is given (only for customers who opted in to texts)
+ * and by email when an email is on file. Never throws.
+ */
+export async function deliver(opts: { phone: string | null; email: string | null; subject: string; body: string }): Promise<Delivery[]> {
   const out: Delivery[] = [];
-  try { out.push({ channel: "sms", ...(await sendSms(opts.phone, opts.body)) }); }
-  catch (e) { out.push({ channel: "sms", ok: false, error: String(e) }); }
+  if (opts.phone) {
+    try { out.push({ channel: "sms", ...(await sendSms(opts.phone, opts.body)) }); }
+    catch (e) { out.push({ channel: "sms", ok: false, error: String(e) }); }
+  }
   if (opts.email) {
     try { out.push({ channel: "email", ...(await sendEmail(opts.email, opts.subject, opts.body)) }); }
     catch (e) { out.push({ channel: "email", ok: false, error: String(e) }); }

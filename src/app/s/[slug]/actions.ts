@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { normalizeUsPhone } from "@/lib/phone";
 import { notify } from "@/lib/transfers";
 import { allow, clientIp } from "@/lib/ratelimit";
+import { optIn, smsConsentText } from "@/lib/consent";
 import type { Store, Transfer } from "@/lib/types";
 
 const Booking = z.object({
@@ -21,7 +22,10 @@ const Booking = z.object({
   source: z.string().trim().max(120),
   tracking: z.string().trim().max(80),
   eligible: z.literal("on", { message: "Confirm the age and eligibility box." }),
+  sms_ok: z.literal("on").optional(), // text opt-in: unchecked by default, never required
   website: z.literal(""), // honeypot: bots fill hidden fields
+}).refine((v) => v.sms_ok === "on" || v.email !== "", {
+  message: "Check the box to get texts, or add an email, so the store can tell you when it arrives.",
 });
 
 export async function bookTransfer(slug: string, form: FormData) {
@@ -50,6 +54,8 @@ export async function bookTransfer(slug: string, form: FormData) {
     source: v.source || null,
     tracking: v.tracking || null,
     fee_cents: store.transfer_fee_cents,
+    // Saves the exact words the customer agreed to, as shown on the booking page.
+    ...(v.sms_ok === "on" ? optIn("booking_page", smsConsentText(store.notice_name)) : {}),
   }).select("*").single<Transfer>();
   if (error || !t) redirect(`/s/${encodeURIComponent(slug)}?error=${encodeURIComponent("Something went wrong. Please try again.")}`);
 

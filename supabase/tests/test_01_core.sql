@@ -82,7 +82,7 @@ insert into auth.users values ('00000000-0000-0000-0000-00000000000c');
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 do $$ declare sid uuid; begin
-  sid := public.create_store('new-shop', 'New Shop LLC', 'New Shop');
+  sid := public.create_store('new-shop', 'New Shop LLC', 'New Shop', '', 'test-terms');
   assert (select count(*) from public.stores) = 1, 'owner sees the new store';
   assert (select role from public.store_members where store_id = sid) = 'owner', 'creator is owner';
   assert (select count(*) from public.transfers) = 0, 'new store sees no other transfers';

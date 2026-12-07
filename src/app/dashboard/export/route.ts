@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 const COLS: (keyof Transfer)[] = [
   "number", "status", "customer_name", "customer_phone", "customer_email", "firearm_type", "item_description",
   "source", "tracking", "booked_at", "arrived_at", "pickup_at", "completed_at", "fee_cents", "fee_paid", "notes",
+  "sms_consent", "sms_consent_at", "sms_consent_source", "sms_opted_out_at",
 ];
 
 export async function GET(req: Request) {

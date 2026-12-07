@@ -6,7 +6,9 @@ import { formatSlot, upcomingSlots } from "@/lib/slots";
 import { ageLabel, needsAttention } from "@/lib/transfers";
 import { STATUS_LABEL, type Transfer } from "@/lib/types";
 import { signOut } from "../login/actions";
-import { cancelTransfer, checkIn, counter, markArrived, saveNotes, schedulePickup, sendReminder } from "./actions";
+import { acceptTerms, cancelTransfer, checkIn, counter, markArrived, saveNotes, schedulePickup, sendReminder, textsOff, textsOn } from "./actions";
+import { canText } from "@/lib/consent";
+import { TERMS_VERSION } from "@/lib/legal";
 import { Logo } from "@/components/Logo";
 
 export const metadata: Metadata = { title: "Transfer desk" };
@@ -25,7 +27,7 @@ export default async function Dashboard({ searchParams }: {
   searchParams: Promise<{ store?: string; f?: string; q?: string; msg?: string }>;
 }) {
   const sp = await searchParams;
-  const { db, stores, store } = await staffContext(sp.store);
+  const { db, stores, store, role } = await staffContext(sp.store);
   const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
   const { data } = await db.from("transfers").select("*").eq("store_id", store.id)
     .or(`status.in.(expected,arrived,scheduled),updated_at.gte.${since}`).order("booked_at", { ascending: false }).limit(500);
@@ -46,6 +48,12 @@ export default async function Dashboard({ searchParams }: {
   const slots = upcomingSlots(store.pickup_hours, tz);
   const s = store.id;
   const link = (k: FilterKey) => `/dashboard?store=${s}&f=${k}`;
+  const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(iso));
+  const textsLabel = (t: Transfer) =>
+    canText(t) ? `Texts on since ${day(t.sms_consent_at!)}`
+    : t.sms_opted_out_at ? `Texts off: customer opted out ${day(t.sms_opted_out_at)}`
+    : t.customer_email ? "Texts off: no opt-in. Updates go by email."
+    : "Texts off: no opt-in and no email. Call the customer.";
 
   return (
     <>
@@ -67,6 +75,14 @@ export default async function Dashboard({ searchParams }: {
           </form>
         </div>
         {sp.msg && <p className="panel" role="status">{sp.msg}</p>}
+        {role === "owner" && store.terms_version !== TERMS_VERSION && (
+          <form action={acceptTerms.bind(null, s)} className="card stack">
+            <b>Please accept Caliber&apos;s Terms for {store.name}</b>
+            <label className="check"><input type="checkbox" name="agree" required />
+              <span>I agree to the <Link href="/terms">Terms of Service</Link> and <Link href="/privacy">Privacy Policy</Link> for this store.</span></label>
+            <div><button type="submit">Accept</button></div>
+          </form>
+        )}
 
         <div className="stats">
           <div><b>{count("expected")}</b><span className="muted">Expected</span></div>
@@ -103,6 +119,16 @@ export default async function Dashboard({ searchParams }: {
                     <p>{formatUsPhone(t.customer_phone)}{t.customer_email ? ` · ${t.customer_email}` : ""}</p>
                     <p className="muted">{t.firearm_type === "handgun" ? "Handgun" : "Long gun"} · {t.source ?? "Source not given"} · {t.tracking ?? "No tracking yet"}</p>
                     <p className="muted">Fee ${(t.fee_cents / 100).toFixed(2)} {t.fee_paid ? "paid" : "due at pickup"}</p>
+                    <div className="row">
+                      <span className="muted">{textsLabel(t)}</span>
+                      {!["done", "cancelled"].includes(t.status) && (
+                        <form action={(canText(t) ? textsOff : textsOn).bind(null, s, t.id)}>
+                          <button className="alt" type="submit" style={{ minHeight: 32, padding: "4px 12px", fontSize: 13 }}>
+                            {canText(t) ? "Stop texts" : "Customer asked for texts"}
+                          </button>
+                        </form>
+                      )}
+                    </div>
                     <form action={saveNotes.bind(null, s, t.id)} className="stack" style={{ marginTop: 12 }}>
                       <div><label htmlFor={`notes-${t.id}`}>Notes</label>
                         <textarea id={`notes-${t.id}`} name="notes" rows={2} maxLength={2000} defaultValue={t.notes ?? ""} placeholder="Box damage, customer requests, anything staff should know" /></div>

@@ -6,6 +6,8 @@ import { staffContext } from "@/lib/staff";
 import { normalizeTracking } from "@/lib/phone";
 import { isOfferedSlot } from "@/lib/slots";
 import { notify } from "@/lib/transfers";
+import { optIn, optOut, staffConsentText } from "@/lib/consent";
+import { TERMS_VERSION } from "@/lib/legal";
 import type { Transfer } from "@/lib/types";
 
 const done = (storeId: string, msg: string): never => {
@@ -90,4 +92,26 @@ export async function saveNotes(storeId: string, id: string, form: FormData) {
   const notes = String(form.get("notes") ?? "").slice(0, 2000).trim();
   await update(ctx, { notes: notes || null });
   done(ctx.store.id, `Notes saved for order #${ctx.t.number}.`);
+}
+
+/** The customer asked staff (in person or by phone) for texts. Recorded with the staff member in the audit log. */
+export async function textsOn(storeId: string, id: string) {
+  const ctx = await load(storeId, id);
+  await update(ctx, optIn("staff", staffConsentText(ctx.store.notice_name)));
+  done(ctx.store.id, `Texts on for order #${ctx.t.number}.`);
+}
+
+/** The customer asked to stop texts by any means other than replying STOP. */
+export async function textsOff(storeId: string, id: string) {
+  const ctx = await load(storeId, id);
+  await update(ctx, optOut());
+  done(ctx.store.id, `Texts off for order #${ctx.t.number}. ${ctx.t.customer_name} gets no more texts.`);
+}
+
+/** A store owner accepts the current Terms of Service and Privacy Policy. */
+export async function acceptTerms(storeId: string, form: FormData) {
+  const ctx = await staffContext(storeId);
+  if (form.get("agree") !== "on") done(ctx.store.id, "Check the box to accept the Terms.");
+  const { error } = await ctx.db.rpc("accept_terms", { p_store: ctx.store.id, p_version: TERMS_VERSION });
+  done(ctx.store.id, error ? "Only the store owner can accept the Terms." : "Thanks. The Terms are accepted for your store.");
 }
