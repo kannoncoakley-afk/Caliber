@@ -42,3 +42,16 @@ export function needsAttention(t: Transfer, now = Date.now()): boolean {
   if (t.status === "arrived" || t.status === "scheduled") return daysSince(t.arrived_at, now) >= 10;
   return false;
 }
+
+/** "Arrived today", "1 day on shelf", "3 days since booked". */
+export function ageLabel(t: Transfer, now = Date.now()): string {
+  if (t.status === "expected") {
+    const d = daysSince(t.booked_at, now);
+    return d === 0 ? "Booked today" : `${d} ${d === 1 ? "day" : "days"} since booked`;
+  }
+  if ((t.status === "arrived" || t.status === "scheduled") && t.arrived_at) {
+    const d = daysSince(t.arrived_at, now);
+    return d === 0 ? "Arrived today" : `${d} ${d === 1 ? "day" : "days"} on shelf`;
+  }
+  return "";
+}

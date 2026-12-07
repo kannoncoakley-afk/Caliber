@@ -68,7 +68,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ s
   return (
     <>
       <header className="top"><b className="brand">Caliber</b><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
-      <main className="narrow">
+      <main style={{ maxWidth: 760 }}>
         <h1>Team</h1>
         <p className="muted">{store.name}</p>
         {sp.msg && <p className="panel" role="status">{sp.msg}</p>}
@@ -82,7 +82,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ s
                 <tr key={m.user_id}>
                   <td>{m.email}{m.user_id === user.id && <span className="muted"> (you)</span>}</td>
                   <td>{isOwner ? (
-                    <form action={changeRole.bind(null, store.id, m.user_id)} className="row">
+                    <form action={changeRole.bind(null, store.id, m.user_id)} className="row" style={{ flexWrap: "nowrap" }}>
                       <select name="role" defaultValue={m.role} aria-label={`Role for ${m.email}`} style={{ width: "auto" }}>
                         {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>

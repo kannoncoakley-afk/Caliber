@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { staffContext } from "@/lib/staff";
 import { formatUsPhone } from "@/lib/phone";
 import { formatSlot, upcomingSlots } from "@/lib/slots";
-import { daysSince, needsAttention } from "@/lib/transfers";
+import { ageLabel, needsAttention } from "@/lib/transfers";
 import { STATUS_LABEL, type Transfer } from "@/lib/types";
 import { signOut } from "../login/actions";
 import { cancelTransfer, checkIn, counter, markArrived, saveNotes, schedulePickup, sendReminder } from "./actions";
@@ -88,7 +88,7 @@ export default async function Dashboard({ searchParams }: {
           {rows.length === 0 && <p className="muted">Nothing here. Try another filter, or share your booking page with customers.</p>}
           {rows.map((t) => {
             const late = needsAttention(t);
-            const age = t.status === "expected" ? `${daysSince(t.booked_at)} days since booked` : t.arrived_at && t.status !== "done" ? `${daysSince(t.arrived_at)} days on shelf` : "";
+            const age = ageLabel(t);
             return (
               <details key={t.id} className="card">
                 <summary className="row">
