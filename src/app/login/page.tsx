@@ -1,0 +1,26 @@
+import type { Metadata } from "next";
+import { signIn, signUp } from "./actions";
+
+export const metadata: Metadata = { title: "Sign in" };
+
+export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
+  return (
+    <>
+      <header className="top"><b>Caliber</b></header>
+      <main className="narrow">
+        <h1>Staff sign in</h1>
+        {error && <p className="err" role="alert">{error}</p>}
+        <form className="stack card">
+          <div><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" required /></div>
+          <div><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="current-password" required /></div>
+          <div className="row">
+            <button formAction={signIn}>Sign in</button>
+            <button className="alt" formAction={signUp}>Create account</button>
+          </div>
+          <p className="muted">Turn on multi-factor sign-in in your Supabase project before real stores use Caliber.</p>
+        </form>
+      </main>
+    </>
+  );
+}

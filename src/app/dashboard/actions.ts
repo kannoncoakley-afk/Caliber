@@ -1,0 +1,86 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { staffContext } from "@/lib/staff";
+import { normalizeTracking } from "@/lib/phone";
+import { isOfferedSlot } from "@/lib/slots";
+import { notify } from "@/lib/transfers";
+import type { Transfer } from "@/lib/types";
+
+const done = (storeId: string, msg: string): never => {
+  revalidatePath("/dashboard");
+  redirect(`/dashboard?store=${storeId}&msg=${encodeURIComponent(msg)}`);
+};
+
+async function load(storeId: string, id: string) {
+  const ctx = await staffContext(storeId);
+  const { data: t } = await ctx.db.from("transfers").select("*").eq("id", id).eq("store_id", ctx.store.id).single<Transfer>();
+  if (!t) done(ctx.store.id, "That transfer was not found.");
+  return { ...ctx, t: t as Transfer };
+}
+
+async function update(ctx: Awaited<ReturnType<typeof load>>, patch: Partial<Transfer>) {
+  const { data, error } = await ctx.db.from("transfers").update(patch).eq("id", ctx.t.id).select("*").single<Transfer>();
+  if (error || !data) done(ctx.store.id, error?.message ?? "Update failed.");
+  return data as Transfer;
+}
+
+export async function checkIn(storeId: string, form: FormData) {
+  const ctx = await staffContext(storeId);
+  const code = normalizeTracking(String(form.get("code") ?? ""));
+  if (code.length < 4) done(ctx.store.id, "Scan or type a tracking number or order number.");
+  const { data: open } = await ctx.db.from("transfers").select("*").eq("store_id", ctx.store.id).eq("status", "expected");
+  const t = (open as Transfer[] | null)?.find((x) =>
+    String(x.number) === code || (x.tracking && normalizeTracking(x.tracking) === code) ||
+    (x.tracking && code.length >= 8 && normalizeTracking(x.tracking).endsWith(code)));
+  if (!t) done(ctx.store.id, `No expected transfer matches ${code}. Check it in by hand from the list.`);
+  const updated = await update({ ...ctx, t: t as Transfer }, { status: "arrived" });
+  await notify(ctx.db, ctx.store, updated, "arrived");
+  done(ctx.store.id, `Order #${updated.number} checked in. ${updated.customer_name} was notified.`);
+}
+
+export async function markArrived(storeId: string, id: string) {
+  const ctx = await load(storeId, id);
+  const updated = await update(ctx, { status: "arrived" });
+  await notify(ctx.db, ctx.store, updated, "arrived");
+  done(ctx.store.id, `Order #${updated.number} marked arrived. Customer notified.`);
+}
+
+export async function schedulePickup(storeId: string, id: string, form: FormData) {
+  const ctx = await load(storeId, id);
+  const slot = String(form.get("slot") ?? "");
+  if (!isOfferedSlot(slot, ctx.store.pickup_hours, ctx.store.timezone)) done(ctx.store.id, "Pick one of the offered times.");
+  const updated = await update(ctx, { status: "scheduled", pickup_at: slot });
+  await notify(ctx.db, ctx.store, updated, "scheduled");
+  done(ctx.store.id, `Pickup booked for order #${updated.number}.`);
+}
+
+export async function sendReminder(storeId: string, id: string) {
+  const ctx = await load(storeId, id);
+  await notify(ctx.db, ctx.store, ctx.t, "reminder");
+  done(ctx.store.id, `Reminder sent for order #${ctx.t.number}.`);
+}
+
+export async function counter(storeId: string, id: string, form: FormData) {
+  const ctx = await load(storeId, id);
+  const checklist = {
+    id_checked: form.get("id_checked") === "on",
+    form_4473_done: form.get("form_4473_done") === "on",
+    background_proceed: form.get("background_proceed") === "on",
+  };
+  if (form.get("intent") === "complete") {
+    if (!Object.values(checklist).every(Boolean)) done(ctx.store.id, "Tick all three checklist items before completing the pickup.");
+    const updated = await update(ctx, { checklist, status: "done", fee_paid: true });
+    await notify(ctx.db, ctx.store, updated, "completed");
+    done(ctx.store.id, `Order #${updated.number} picked up and closed.`);
+  }
+  await update(ctx, { checklist });
+  done(ctx.store.id, `Checklist saved for order #${ctx.t.number}.`);
+}
+
+export async function cancelTransfer(storeId: string, id: string) {
+  const ctx = await load(storeId, id);
+  await update(ctx, { status: "cancelled" });
+  done(ctx.store.id, `Order #${ctx.t.number} cancelled.`);
+}
