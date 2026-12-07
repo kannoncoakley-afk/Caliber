@@ -61,6 +61,27 @@ Notices print to the terminal until you set `NOTIFY_SMS_PROVIDER` and `NOTIFY_EM
 Push to GitHub, import the repository in Vercel, add the same environment variables,
 and set `NEXT_PUBLIC_SITE_URL` to your domain.
 
+## Brand
+
+Logo files live in `public/brand/` (served at `/brand/...`):
+
+| File | Use |
+| --- | --- |
+| `caliber-logo.svg` / `.png` | Main logo on light backgrounds |
+| `caliber-logo-reverse.svg` / `.png` | Main logo on gunmetal or dark backgrounds |
+| `caliber-logo-stacked*.svg` / `.png` | Square spaces |
+| `caliber-logo-black.svg`, `-white.svg`, `-gunmetal.svg` | One color: forms, engraving, foil, on brass |
+| `caliber-mark*.svg`, `caliber-mark-96.png` | The mark alone; the 96 px PNG is for email signatures |
+| `caliber-app-icon.svg`, `caliber-app-icon-1024.png`, `caliber-avatar-800.png` | App icon and profile pictures |
+| `caliber-og-1200x630.png`, `caliber-linkedin-cover-1584x396.png` | Link preview and LinkedIn cover |
+
+The browser-tab icon, phone icon and home-screen settings come from `src/app/icon.svg`,
+`apple-icon.png`, `favicon.ico` and `manifest.ts`. The header logo is `src/components/Logo.tsx`.
+
+Colors: gunmetal `#1B1D21`, cartridge brass `#A8834C` (`#C9A46A` on dark), warm white `#FBFAF8`,
+ink `#16181B`. Type: Archivo Expanded Bold for short headlines and the wordmark, Inter for everything else.
+Keep the logo's clear space equal to the brass round's width, and never stretch, recolor or tilt it.
+
 ## Before the first real store
 
 - [ ] Choose a texting provider that accepts firearm-business account notices, and point `SMS_WEBHOOK_URL` at it (or write an adapter in `src/lib/notify`).

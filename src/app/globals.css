@@ -28,7 +28,8 @@ a { color: inherit; }
 /* Header: gunmetal bar with a fine brass rule */
 .top { background: var(--gunmetal); color: #f4f1ec; padding: 14px max(4vw, 16px); display: flex; gap: 20px; align-items: center; flex-wrap: wrap; border-bottom: 2px solid var(--brass); }
 .top b { font-size: 19px; letter-spacing: -.01em; margin-right: auto; font-weight: 700; }
-.top b.brand { font-size: 20px; letter-spacing: .14em; text-transform: uppercase; }
+.top .brand-logo { margin-right: auto; display: inline-flex; align-items: center; line-height: 0; }
+.top .brand-logo svg { display: block; width: auto; }
 .top a { color: #d8d3cb; text-decoration: none; font-size: 15px; font-weight: 500; }
 .top a:hover { color: #fff; }
 .top .alt { background: transparent; color: #f4f1ec; border-color: #4a4e55; }

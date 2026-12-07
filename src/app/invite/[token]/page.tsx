@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { supabaseServer } from "@/lib/supabase/server";
+import { Logo } from "@/components/Logo";
 
 export const metadata: Metadata = { title: "Join a store", robots: { index: false } };
 
@@ -26,7 +27,7 @@ export default async function Invite({ params, searchParams }: {
   const back = encodeURIComponent(`/invite/${token}`);
   return (
     <>
-      <header className="top"><b className="brand">Caliber</b></header>
+      <header className="top"><Logo /></header>
       <main className="narrow">
         <h1>You're invited to a store on Caliber</h1>
         {error && <p className="err" role="alert">{error}</p>}

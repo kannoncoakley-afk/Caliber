@@ -7,6 +7,7 @@ import { ageLabel, needsAttention } from "@/lib/transfers";
 import { STATUS_LABEL, type Transfer } from "@/lib/types";
 import { signOut } from "../login/actions";
 import { cancelTransfer, checkIn, counter, markArrived, saveNotes, schedulePickup, sendReminder } from "./actions";
+import { Logo } from "@/components/Logo";
 
 export const metadata: Metadata = { title: "Transfer desk" };
 export const dynamic = "force-dynamic";
@@ -49,7 +50,7 @@ export default async function Dashboard({ searchParams }: {
   return (
     <>
       <header className="top">
-        <b className="brand">Caliber</b>
+        <Logo />
         {stores.length > 1 && stores.map((x) => <Link key={x.store.id} href={`/dashboard?store=${x.store.id}`}>{x.store.name}</Link>)}
         <Link href={`/dashboard/new?store=${s}`}>New transfer</Link>
         <Link href={`/dashboard/team?store=${s}`}>Team</Link>

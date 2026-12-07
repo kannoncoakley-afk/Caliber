@@ -6,6 +6,7 @@ import { z } from "zod";
 import { staffContext } from "@/lib/staff";
 import { sendEmail } from "@/lib/notify";
 import { env } from "@/lib/env";
+import { Logo } from "@/components/Logo";
 
 export const metadata: Metadata = { title: "Team" };
 export const dynamic = "force-dynamic";
@@ -67,7 +68,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ s
 
   return (
     <>
-      <header className="top"><b className="brand">Caliber</b><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
+      <header className="top"><Logo /><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
       <main style={{ maxWidth: 760 }}>
         <h1>Team</h1>
         <p className="muted">{store.name}</p>

@@ -6,6 +6,7 @@ import { staffContext } from "@/lib/staff";
 import { normalizeUsPhone } from "@/lib/phone";
 import { notify } from "@/lib/transfers";
 import type { Transfer } from "@/lib/types";
+import { Logo } from "@/components/Logo";
 
 export const metadata: Metadata = { title: "New transfer" };
 
@@ -47,7 +48,7 @@ export default async function NewTransfer({ searchParams }: { searchParams: Prom
   const { store } = await staffContext(sp.store);
   return (
     <>
-      <header className="top"><b className="brand">Caliber</b><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
+      <header className="top"><Logo /><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
       <main className="narrow">
         <h1>New transfer</h1>
         <p className="muted">For a box that arrived without an online booking, or a customer at the counter.</p>

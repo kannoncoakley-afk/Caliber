@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { staffContext } from "@/lib/staff";
+import { Logo } from "@/components/Logo";
 
 export const metadata: Metadata = { title: "Store settings" };
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -33,7 +34,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const { store, role } = await staffContext(sp.store);
   return (
     <>
-      <header className="top"><b className="brand">Caliber</b><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
+      <header className="top"><Logo /><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
       <main className="narrow">
         <h1>Store settings</h1>
         {role === "clerk" && <p className="muted">Only owners and managers can save changes.</p>}
