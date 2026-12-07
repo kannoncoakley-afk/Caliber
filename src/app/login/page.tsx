@@ -3,8 +3,8 @@ import { signIn, signUp } from "./actions";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
+  const { error, next } = await searchParams;
   return (
     <>
       <header className="top"><b className="brand">Caliber</b></header>
@@ -12,6 +12,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <h1>Staff sign in</h1>
         {error && <p className="err" role="alert">{error}</p>}
         <form className="stack card">
+          <input type="hidden" name="next" value={next ?? "/dashboard"} />
           <div><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" required /></div>
           <div><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="current-password" required /></div>
           <div className="row">

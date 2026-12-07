@@ -6,7 +6,7 @@ import { formatSlot, upcomingSlots } from "@/lib/slots";
 import { daysSince, needsAttention } from "@/lib/transfers";
 import { STATUS_LABEL, type Transfer } from "@/lib/types";
 import { signOut } from "../login/actions";
-import { cancelTransfer, checkIn, counter, markArrived, schedulePickup, sendReminder } from "./actions";
+import { cancelTransfer, checkIn, counter, markArrived, saveNotes, schedulePickup, sendReminder } from "./actions";
 
 export const metadata: Metadata = { title: "Transfer desk" };
 export const dynamic = "force-dynamic";
@@ -29,6 +29,13 @@ export default async function Dashboard({ searchParams }: {
   const { data } = await db.from("transfers").select("*").eq("store_id", store.id)
     .or(`status.in.(expected,arrived,scheduled),updated_at.gte.${since}`).order("booked_at", { ascending: false }).limit(500);
   const all = (data ?? []) as Transfer[];
+  type Notice = { transfer_id: string; channel: string; body: string; status: string; sent_at: string };
+  const { data: noticeRows } = all.length
+    ? await db.from("notices").select("transfer_id, channel, body, status, sent_at").eq("store_id", store.id)
+        .in("transfer_id", all.map((t) => t.id)).order("sent_at", { ascending: false }).limit(2000)
+    : { data: [] as Notice[] };
+  const noticesFor = (id: string) => ((noticeRows ?? []) as Notice[]).filter((n) => n.transfer_id === id);
+  const stamp = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: store.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const f: FilterKey = sp.f && sp.f in FILTERS ? (sp.f as FilterKey) : "open";
   const q = (sp.q ?? "").toLowerCase().trim();
   const rows = all.filter(FILTERS[f].test).filter((t) => !q ||
@@ -44,6 +51,8 @@ export default async function Dashboard({ searchParams }: {
       <header className="top">
         <b className="brand">Caliber</b>
         {stores.length > 1 && stores.map((x) => <Link key={x.store.id} href={`/dashboard?store=${x.store.id}`}>{x.store.name}</Link>)}
+        <Link href={`/dashboard/new?store=${s}`}>New transfer</Link>
+        <Link href={`/dashboard/team?store=${s}`}>Team</Link>
         <Link href={`/dashboard/settings?store=${s}`}>Settings</Link>
         <Link href={`/dashboard/export?store=${s}`}>Export CSV</Link>
         <form action={signOut}><button className="alt" type="submit">Sign out</button></form>
@@ -93,6 +102,22 @@ export default async function Dashboard({ searchParams }: {
                     <p>{formatUsPhone(t.customer_phone)}{t.customer_email ? ` · ${t.customer_email}` : ""}</p>
                     <p className="muted">{t.firearm_type === "handgun" ? "Handgun" : "Long gun"} · {t.source ?? "Source not given"} · {t.tracking ?? "No tracking yet"}</p>
                     <p className="muted">Fee ${(t.fee_cents / 100).toFixed(2)} {t.fee_paid ? "paid" : "due at pickup"}</p>
+                    <form action={saveNotes.bind(null, s, t.id)} className="stack" style={{ marginTop: 12 }}>
+                      <div><label htmlFor={`notes-${t.id}`}>Notes</label>
+                        <textarea id={`notes-${t.id}`} name="notes" rows={2} maxLength={2000} defaultValue={t.notes ?? ""} placeholder="Box damage, customer requests, anything staff should know" /></div>
+                      <div><button className="alt" type="submit">Save notes</button></div>
+                    </form>
+                    <h3 style={{ fontSize: 15, marginTop: 16 }}>Messages sent</h3>
+                    {noticesFor(t.id).length === 0 ? <p className="muted">None yet.</p> : (
+                      <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+                        {noticesFor(t.id).map((n, i) => (
+                          <li key={i} className="muted" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+                            <b style={{ color: "var(--ink)" }}>{stamp(n.sent_at)} · {n.channel === "sms" ? "Text" : "Email"}</b>
+                            {n.status !== "sent" && <span className="err"> · not delivered</span>}<br />{n.body}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                   <div>
                     {t.status === "expected" && (

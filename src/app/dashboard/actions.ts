@@ -84,3 +84,10 @@ export async function cancelTransfer(storeId: string, id: string) {
   await update(ctx, { status: "cancelled" });
   done(ctx.store.id, `Order #${ctx.t.number} cancelled.`);
 }
+
+export async function saveNotes(storeId: string, id: string, form: FormData) {
+  const ctx = await load(storeId, id);
+  const notes = String(form.get("notes") ?? "").slice(0, 2000).trim();
+  await update(ctx, { notes: notes || null });
+  done(ctx.store.id, `Notes saved for order #${ctx.t.number}.`);
+}

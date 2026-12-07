@@ -5,6 +5,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { normalizeUsPhone } from "@/lib/phone";
 import { notify } from "@/lib/transfers";
+import { allow, clientIp } from "@/lib/ratelimit";
 import type { Store, Transfer } from "@/lib/types";
 
 const Booking = z.object({
@@ -32,6 +33,12 @@ export async function bookTransfer(slug: string, form: FormData) {
   const db = supabaseAdmin();
   const { data: store } = await db.from("stores").select("*").eq("slug", slug).single<Store>();
   if (!store) redirect("/");
+
+  // Spam protection: 5 bookings per hour per visitor, 300 per day per store.
+  const ip = await clientIp();
+  if (!(await allow(`book:ip:${ip}`, 5, 3600)) || !(await allow(`book:store:${store.id}`, 300, 86400))) {
+    redirect(`/s/${encodeURIComponent(slug)}?error=${encodeURIComponent("Too many bookings from this connection. Please call the store.")}`);
+  }
 
   const { data: t, error } = await db.from("transfers").insert({
     store_id: store.id,

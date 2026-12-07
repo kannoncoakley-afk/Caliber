@@ -15,6 +15,10 @@ close the pickup with a counter checklist.
 | Dealer dashboard: check-in by scan, filters, search, pickup booking, counter checklist, reminders, cancel | `src/app/dashboard` |
 | Store settings: text name, ship-to details, fee, storage days, time zone, pickup hours | `src/app/dashboard/settings` |
 | CSV export of all transfers | `src/app/dashboard/export` |
+| Walk-in transfers entered by staff | `src/app/dashboard/new` |
+| Team: invite staff by email, roles, remove people | `src/app/dashboard/team`, `src/app/invite/[token]` |
+| Notes and message history on each order | `src/app/dashboard` |
+| Spam limits on the public booking and pickup forms | `src/lib/ratelimit.ts` |
 | Staff sign-in and store setup | `src/app/login`, `src/app/setup` |
 | Database, per-store security, status rules, audit log | `supabase/migrations/0001_init.sql` |
 | Notices by text and email with swappable providers | `src/lib/notify` |
@@ -35,7 +39,7 @@ close the pickup with a counter checklist.
 ## Run it
 
 1. Create a project at supabase.com (free tier is fine).
-2. In the Supabase SQL editor, run `supabase/migrations/0001_init.sql`.
+2. In the Supabase SQL editor, run each file in `supabase/migrations/` in number order (0001, then 0002, …). Run each one once.
 3. In Supabase, turn on multi-factor authentication and email confirmation under Authentication.
 4. Copy `.env.example` to `.env.local` and fill in the Supabase URL and keys.
 5. `npm install`, then `npm run dev`, and open http://localhost:3000.
@@ -46,9 +50,10 @@ Notices print to the terminal until you set `NOTIFY_SMS_PROVIDER` and `NOTIFY_EM
 ## Tests
 
 - `npm test`: notice wording, pickup time math, phone numbers, CSV export.
-- `npm run test:db`: starts a throwaway local Postgres, applies the migration, and checks
-  store separation, numbering, status rules, the checklist rule, the audit log and
-  that staff cannot delete transfers. Needs Postgres installed locally.
+- `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
+  store separation, numbering, status rules, the checklist rule, the audit log, that staff
+  cannot delete transfers, invites and roles, the last-owner rule and rate limits.
+  Needs Postgres installed locally.
 - `npm run typecheck` and `npm run build`.
 
 ## Deploy
@@ -62,10 +67,8 @@ and set `NEXT_PUBLIC_SITE_URL` to your domain.
 - [ ] Confirm in writing that your billing processor accepts FFL customers.
 - [ ] Terms of Service and Privacy Policy reviewed by a lawyer.
 - [ ] Supabase: MFA on, point-in-time backups on, separate projects for testing and production.
-- [ ] Add rate limiting to the public booking form (Vercel firewall or a small limiter).
 - [ ] Add error monitoring (Sentry) and an uptime check.
 
 ## Next up (Stage 1 polish)
 
-Staff invites by email, online fee payment, customer notice history on each transfer,
-walk-in transfers created by staff, and session refresh middleware.
+Online fee payment (after a payment processor is chosen), then Module 2: customer profiles.

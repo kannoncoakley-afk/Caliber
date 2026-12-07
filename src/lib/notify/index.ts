@@ -21,7 +21,7 @@ async function sendSms(to: string, body: string): Promise<SendResult> {
   return { ok: false, error: `Unknown SMS provider ${provider}` };
 }
 
-async function sendEmail(to: string, subject: string, body: string): Promise<SendResult> {
+export async function sendEmail(to: string, subject: string, body: string): Promise<SendResult> {
   const provider = process.env.NOTIFY_EMAIL_PROVIDER ?? "console";
   if (provider === "console") {
     console.info(`[email to ${to}] ${subject}\n${body}`);
