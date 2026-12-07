@@ -42,7 +42,7 @@ export default async function Dashboard({ searchParams }: {
   return (
     <>
       <header className="top">
-        <b>Caliber</b>
+        <b className="brand">Caliber</b>
         {stores.length > 1 && stores.map((x) => <Link key={x.store.id} href={`/dashboard?store=${x.store.id}`}>{x.store.name}</Link>)}
         <Link href={`/dashboard/settings?store=${s}`}>Settings</Link>
         <Link href={`/dashboard/export?store=${s}`}>Export CSV</Link>

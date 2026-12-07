@@ -7,7 +7,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const { error } = await searchParams;
   return (
     <>
-      <header className="top"><b>Caliber</b></header>
+      <header className="top"><b className="brand">Caliber</b></header>
       <main className="narrow">
         <h1>Staff sign in</h1>
         {error && <p className="err" role="alert">{error}</p>}

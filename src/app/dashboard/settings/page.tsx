@@ -33,7 +33,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const { store, role } = await staffContext(sp.store);
   return (
     <>
-      <header className="top"><b>Caliber</b><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
+      <header className="top"><b className="brand">Caliber</b><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
       <main className="narrow">
         <h1>Store settings</h1>
         {role === "clerk" && <p className="muted">Only owners and managers can save changes.</p>}
