@@ -6,6 +6,22 @@
 import { localDate } from "@/lib/dates";
 import type { TicketCategory, TicketStatus, WorkTicket } from "@/lib/types";
 
+/**
+ * Columns of the service-ticket CSV export. The customer's private status-page link
+ * (public_token) is left out: anyone holding it could open that page.
+ */
+export const TICKET_EXPORT_COLUMNS = [
+  "number", "status", "category", "customer_name", "customer_phone", "customer_email", "item_description",
+  "serial", "is_firearm", "work_requested", "work_done", "assigned_to", "promised_on", "estimate_cents",
+  "final_cents", "paid", "logged_in_book", "returned_to_owner_checked", "received_at", "ready_at", "closed_at",
+  "sms_consent", "sms_consent_at", "sms_consent_source", "sms_opted_out_at",
+] as const satisfies readonly (keyof WorkTicket)[];
+
+/** One CSV row for a ticket. `who` turns a staff user id into an email; unknown ids stay as ids. */
+export function ticketExportRow(t: WorkTicket, who: (userId: string) => string | undefined): unknown[] {
+  return TICKET_EXPORT_COLUMNS.map((c) => (c === "assigned_to" ? (t.assigned_to ? who(t.assigned_to) ?? t.assigned_to : null) : t[c]));
+}
+
 export const TICKET_STATUS_LABEL: Record<TicketStatus, string> = {
   open: "Checked in",
   in_progress: "In progress",

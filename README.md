@@ -18,7 +18,7 @@ a full activity log.
 | Customer tracking page and pickup times | `src/app/t/[token]` (unguessable link) |
 | Dealer dashboard: check-in by scan, filters, search, pickup booking, counter checklist, reminders, cancel | `src/app/dashboard` |
 | Store settings: text name, ship-to details, fee, storage days, time zone, pickup hours | `src/app/dashboard/settings` |
-| CSV export of all transfers | `src/app/dashboard/export` |
+| CSV export of all transfers and service tickets, for owners and managers | `src/app/dashboard/export`, `src/app/dashboard/tickets/export` |
 | Walk-in transfers entered by staff | `src/app/dashboard/new` |
 | Team: invite staff by email, roles, remove people | `src/app/dashboard/team`, `src/app/invite/[token]` |
 | Notes and message history on each order | `src/app/dashboard` |
@@ -99,7 +99,7 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
 
 - `npm test`: notice wording, text consent rules, pickup time math, phone numbers, CSV export,
   the background check rules, dates and money, two-step and device helpers, the security
-  headers, inventory and ticket rules, activity log wording and the report math.
+  headers, inventory and ticket rules, the ticket export, activity log wording and the report math.
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
@@ -107,6 +107,9 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
   ticket rules, stock moves and that one store can't touch another's stock or tickets.
   Needs Postgres installed locally.
 - `npm run typecheck` and `npm run build`.
+- GitHub runs all of the above on every push to `main`, on pull requests and every Monday
+  (`.github/workflows/ci.yml`), plus `npm audit` for known vulnerabilities. A failed run sends
+  an email; fix it before the next deploy.
 
 ## Deploy
 

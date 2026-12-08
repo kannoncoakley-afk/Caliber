@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { staffContext } from "@/lib/staff";
+import { canManage, staffContext } from "@/lib/staff";
 import { formatUsPhone } from "@/lib/phone";
 import { formatSlot, upcomingSlots } from "@/lib/slots";
 import { ageLabel, needsAttention } from "@/lib/transfers";
@@ -67,7 +67,7 @@ export default async function Dashboard({ searchParams }: {
           <div><h1>Transfer desk</h1><p className="muted">{store.name} · booking page: /s/{store.slug}</p>
             <div className="row">
               <Link className="btn alt" href={`/dashboard/new?store=${s}`}>New transfer</Link>
-              <Link className="btn alt" href={`/dashboard/export?store=${s}`}>Export CSV</Link>
+              {canManage(role) && <Link className="btn alt" href={`/dashboard/export?store=${s}`}>Export CSV</Link>}
             </div></div>
           <form action={checkIn.bind(null, s)} className="row">
             <input name="code" placeholder="Scan tracking or order number" aria-label="Tracking or order number" autoFocus autoComplete="off" style={{ width: 280 }} />

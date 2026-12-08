@@ -1,4 +1,4 @@
-import { staffContext } from "@/lib/staff";
+import { canManage, staffContext } from "@/lib/staff";
 import { toCsv } from "@/lib/csv";
 import type { Transfer } from "@/lib/types";
 
@@ -11,7 +11,9 @@ const COLS: (keyof Transfer)[] = [
 ];
 
 export async function GET(req: Request) {
-  const { db, store } = await staffContext(new URL(req.url).searchParams.get("store") ?? undefined);
+  const { db, store, role } = await staffContext(new URL(req.url).searchParams.get("store") ?? undefined);
+  // Every customer's name, phone and email in one file: owners and managers only.
+  if (!canManage(role)) return new Response("Only owners and managers can export transfers.\n", { status: 403 });
   const out: Transfer[] = [];
   for (let from = 0; ; from += 1000) {
     const { data } = await db.from("transfers").select("*").eq("store_id", store.id).order("number").range(from, from + 999);

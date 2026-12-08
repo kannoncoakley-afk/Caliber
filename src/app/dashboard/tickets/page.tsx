@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { staffContext } from "@/lib/staff";
+import { canManage, staffContext } from "@/lib/staff";
 import { localDate } from "@/lib/dates";
 import { formatUsPhone } from "@/lib/phone";
 import { OPEN_STATUSES, TICKET_CATEGORY_LABEL, TICKET_STATUS_LABEL, daysWaiting, isOverdue } from "@/lib/tickets";
@@ -48,7 +48,10 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
       <main>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "end" }}>
           <div><h1>Service tickets</h1><p className="muted">Repairs, gunsmithing, cleaning and installs at {store.name}.</p></div>
-          <Link className="btn" href={`/dashboard/tickets/new?store=${s}`}>New ticket</Link>
+          <div className="row">
+            {canManage(ctx.role) && <Link className="btn alt" href={`/dashboard/tickets/export?store=${s}`}>Export CSV</Link>}
+            <Link className="btn" href={`/dashboard/tickets/new?store=${s}`}>New ticket</Link>
+          </div>
         </div>
         {sp.msg && <p className="panel" role="status">{sp.msg}</p>}
         {sp.error && <p className="err" role="alert">{sp.error}</p>}
