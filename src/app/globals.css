@@ -126,6 +126,11 @@ details > summary + div { padding: 4px 20px 20px; }
 .top .store-pick > div a:hover { background: var(--panel); color: var(--ink); }
 .top .store-pick > div a[aria-current="true"] { font-weight: 700; }
 .banner { margin: 0; padding: 10px max(4vw, 16px); background: color-mix(in srgb, var(--brass) 16%, var(--surface)); border-bottom: 1px solid var(--line); font-size: 15px; }
+.install { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 40; width: min(400px, calc(100% - 32px)); display: grid; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--brass); border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 30px rgb(0 0 0 / .18); animation: install-in .25s ease-out; }
+.install p { margin: 0; font-size: 15px; line-height: 1.5; }
+.install .row { justify-content: flex-end; }
+@keyframes install-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .install { animation: none; } }
 .idle-warn { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 50; width: min(560px, calc(100% - 32px)); background: var(--gunmetal); color: #f4f1ec; border: 1px solid var(--brass); border-radius: 12px; padding: 14px 18px; box-shadow: 0 8px 30px rgb(0 0 0 / .25); }
 
 /* Security page */
@@ -232,7 +237,7 @@ section.report > h2 { font-size: 24px; }
 .stub { border-style: dotted; }
 
 @media print {
-  .no-print, .top, .site-foot, .banner, .idle-warn { display: none !important; }
+  .no-print, .top, .site-foot, .banner, .idle-warn, .install { display: none !important; }
   :root { color-scheme: light; }
   body { background: #fff; color: #000; }
   main { padding: 0; max-width: none; }

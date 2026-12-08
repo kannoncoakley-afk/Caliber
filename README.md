@@ -36,6 +36,7 @@ a full activity log.
 | Activity log for owners and managers: every change, sign-in and settings change, with filters and CSV export | `src/app/dashboard/activity`, `src/lib/activity.ts` |
 | Two-step sign-in with an authenticator app, store rule to require it, owner reset for a lost phone, safety checklist | `src/app/dashboard/security`, `src/app/login/verify` |
 | Auto sign-out after a store-chosen idle time | `src/components/IdleGuard.tsx` |
+| Install as an app: one click in Chrome and Edge, the steps on iPhone, iPad and Mac Safari, taskbar shortcuts, and a plain page when the internet is down | `src/components/InstallApp.tsx`, `src/lib/install.ts`, `src/app/manifest.ts`, `public/sw.js`, `public/offline.html` |
 | Security headers, Content-Security-Policy, sign-in rate limits, security contact file | `next.config.ts`, `src/app/login/actions.ts`, `src/app/.well-known/security.txt` |
 | Database update for all of the above | `supabase/migrations/0004_security_inventory_tickets.sql` |
 
@@ -99,7 +100,8 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
 
 - `npm test`: notice wording, text consent rules, pickup time math, phone numbers, CSV export,
   the background check rules, dates and money, two-step and device helpers, the security
-  headers, inventory and ticket rules, the ticket export, activity log wording and the report math.
+  headers, inventory and ticket rules, the ticket export, activity log wording, the report math,
+  the install offer and the service worker.
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
@@ -116,6 +118,26 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
 Push to GitHub, import the repository in Vercel, add the same environment variables,
 and set `NEXT_PUBLIC_SITE_URL` to your domain.
 
+## Installing on a shop's computer
+
+Caliber stays a website, so there is nothing to download or update. Installed, it gets its own
+icon and window and opens straight to the desk.
+
+- **Chrome or Edge (Windows or Mac):** sign in, then click **Install** on the card in the bottom
+  right corner. No card (someone chose Not now, or it's already installed)? Use the install icon
+  at the right end of the address bar.
+- **iPhone or iPad:** Share, then Add to Home Screen. The Home Screen app keeps its own sign-in,
+  so sign in once more there.
+- **Mac Safari 17 or later:** File, then Add to Dock.
+- Firefox can't install websites as apps; use Chrome or Edge.
+- Right-click the taskbar or Dock icon for New transfer, New ticket and Inventory (they open the
+  first store).
+
+`public/sw.js` (the service worker) never stores pages or records. It only lets Chrome and Edge
+offer the install dialog and shows `public/offline.html` when the internet is down; that page
+reloads by itself once the connection is back. To switch it off, follow the comment at the top
+of `public/sw.js`.
+
 ## Brand
 
 Logo files live in `public/brand/` (served at `/brand/...`):
@@ -130,7 +152,7 @@ Logo files live in `public/brand/` (served at `/brand/...`):
 | `caliber-app-icon.svg`, `caliber-app-icon-1024.png`, `caliber-avatar-800.png` | App icon and profile pictures |
 | `caliber-og-1200x630.png`, `caliber-linkedin-cover-1584x396.png` | Link preview and LinkedIn cover |
 
-The browser-tab icon, phone icon and home-screen settings come from `src/app/icon.svg`,
+The browser-tab icon, phone icon and installed-app settings come from `src/app/icon.svg`,
 `apple-icon.png`, `favicon.ico` and `manifest.ts`. The header logo is `src/components/Logo.tsx`.
 
 Colors: gunmetal `#1B1D21`, cartridge brass `#A8834C` (`#C9A46A` on dark), warm white `#FBFAF8`,

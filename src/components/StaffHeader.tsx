@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { IdleGuard } from "@/components/IdleGuard";
+import { InstallApp } from "@/components/InstallApp";
 import { signOut } from "@/app/login/actions";
 import { canManage, type StaffContext } from "@/lib/staff";
 
 export type NavKey = "desk" | "tickets" | "inventory" | "reports" | "activity" | "team" | "settings" | "security";
 
-/** Header for every staff page: main sections, store switcher, sign out, and auto sign-out. */
+/** Header for every staff page: main sections, store switcher, sign out, auto sign-out and the install offer. */
 export function StaffHeader({ ctx, current }: {
   ctx: Pick<StaffContext, "store" | "stores" | "role" | "lockedStores">;
   current: NavKey;
@@ -52,6 +53,7 @@ export function StaffHeader({ ctx, current }: {
         </p>
       )}
       {(ctx.store.idle_timeout_minutes ?? 0) > 0 && <IdleGuard minutes={ctx.store.idle_timeout_minutes!} />}
+      <InstallApp />
     </>
   );
 }
