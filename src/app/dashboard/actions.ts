@@ -8,7 +8,9 @@ import { isOfferedSlot } from "@/lib/slots";
 import { notify } from "@/lib/transfers";
 import { optIn, optOut, staffConsentText } from "@/lib/consent";
 import { TERMS_VERSION } from "@/lib/legal";
-import type { Transfer } from "@/lib/types";
+import { isDateString, localDate } from "@/lib/dates";
+import { NICS_RESULTS, pickupCheck } from "@/lib/safety";
+import { hasUpdate4, type NicsResult, type Transfer } from "@/lib/types";
 
 const done = (storeId: string, msg: string): never => {
   revalidatePath("/dashboard");
@@ -64,21 +66,51 @@ export async function sendReminder(storeId: string, id: string) {
   done(ctx.store.id, `Reminder sent for order #${ctx.t.number}.`);
 }
 
+/**
+ * Counter checklist and pickup. After update 0004 the background check is recorded as a
+ * result and dates, and the pickup rule in src/lib/safety.ts decides whether it may close
+ * (the database checks the same rule again).
+ */
 export async function counter(storeId: string, id: string, form: FormData) {
   const ctx = await load(storeId, id);
+  const n = ctx.t.number;
+  const complete = form.get("intent") === "complete";
   const checklist = {
     id_checked: form.get("id_checked") === "on",
     form_4473_done: form.get("form_4473_done") === "on",
     background_proceed: form.get("background_proceed") === "on",
   };
-  if (form.get("intent") === "complete") {
-    if (!Object.values(checklist).every(Boolean)) done(ctx.store.id, "Tick all three checklist items before completing the pickup.");
-    const updated = await update(ctx, { checklist, status: "done", fee_paid: true });
+  let nics: Partial<Transfer> = {};
+  if (hasUpdate4(ctx.store)) {
+    const today = localDate(ctx.store.timezone);
+    const result = String(form.get("nics_result") ?? "");
+    const contacted = String(form.get("nics_contacted_on") ?? "");
+    const transferDate = String(form.get("nics_transfer_date") ?? "");
+    if (result && !NICS_RESULTS.includes(result as NicsResult)) done(ctx.store.id, "Pick a background check result from the list.");
+    if ((contacted && !isDateString(contacted)) || (transferDate && !isDateString(transferDate))) done(ctx.store.id, "Check the dates on the background check.");
+    if (contacted > today) done(ctx.store.id, `Order #${n}: the background check date can't be in the future.`);
+    nics = {
+      nics_result: (result || null) as NicsResult | null,
+      nics_contacted_on: result && result !== "permit" ? contacted || null : null,
+      nics_transfer_date: result === "delayed" ? transferDate || null : null,
+    };
+    if (nics.nics_result && nics.nics_result !== "permit" && !nics.nics_contacted_on) {
+      done(ctx.store.id, `Order #${n}: enter the date you first contacted NICS.`);
+    }
+    const check = pickupCheck(nics, { allowDefaultProceed: !!ctx.store.allow_default_proceed, today });
+    checklist.background_proceed = check.ok;
+    if (complete && !check.ok) done(ctx.store.id, `Order #${n} can't be completed yet. ${check.message}`);
+  }
+  if (complete) {
+    if (!Object.values(checklist).every(Boolean)) done(ctx.store.id, `Order #${n}: check the ID, the Form 4473 and the background check before completing the pickup.`);
+    const updated = await update(ctx, { ...nics, checklist, status: "done", fee_paid: true });
     await notify(ctx.db, ctx.store, updated, "completed");
     done(ctx.store.id, `Order #${updated.number} picked up and closed.`);
   }
-  await update(ctx, { checklist });
-  done(ctx.store.id, `Checklist saved for order #${ctx.t.number}.`);
+  await update(ctx, { ...nics, checklist });
+  done(ctx.store.id, nics.nics_result === "denied"
+    ? `Order #${n}: denial recorded. Do not transfer. Cancel the transfer and follow your denial procedure.`
+    : `Checklist saved for order #${n}.`);
 }
 
 export async function cancelTransfer(storeId: string, id: string) {

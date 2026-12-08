@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BLOCKED_WORDS, renderNotice, type NoticeTemplate } from "@/lib/notify/templates";
 
-const all: NoticeTemplate[] = ["booked", "arrived", "scheduled", "reminder", "completed"];
+const all: NoticeTemplate[] = ["booked", "arrived", "scheduled", "reminder", "completed", "ticket_received", "ticket_ready", "ticket_reminder"];
 
 describe("notice templates", () => {
   it.each(all)("%s never contains firearm words", (t) => {

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { staffContext } from "@/lib/staff";
-import { Logo } from "@/components/Logo";
+import { StaffHeader } from "@/components/StaffHeader";
 
 export const metadata: Metadata = { title: "Store settings" };
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -31,15 +31,17 @@ async function save(storeId: string, form: FormData) {
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ store?: string; error?: string; saved?: string }> }) {
   const sp = await searchParams;
-  const { store, role } = await staffContext(sp.store);
+  const ctx = await staffContext(sp.store);
+  const { store, role } = ctx;
   return (
     <>
-      <header className="top"><Logo /><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
+      <StaffHeader ctx={ctx} current="settings" />
       <main className="narrow">
         <h1>Store settings</h1>
         {role === "clerk" && <p className="muted">Only owners and managers can save changes.</p>}
         {sp.error && <p className="err" role="alert">{sp.error}</p>}
         {sp.saved && <p className="panel" role="status">Saved.</p>}
+        <p className="muted">Two-step sign-in, auto sign-out and the delayed background check rule are on the <Link href={`/dashboard/security?store=${store.id}`}>Security</Link> page.</p>
         <form className="stack card" action={save.bind(null, store.id)}>
           <div><label htmlFor="name">Store name</label><input id="name" name="name" defaultValue={store.name} required /></div>
           <div><label htmlFor="notice_name">Name used in texts</label><input id="notice_name" name="notice_name" defaultValue={store.notice_name} maxLength={40} required />

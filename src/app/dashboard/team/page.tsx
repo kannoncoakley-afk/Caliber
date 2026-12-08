@@ -6,7 +6,7 @@ import { z } from "zod";
 import { staffContext } from "@/lib/staff";
 import { sendEmail } from "@/lib/notify";
 import { env } from "@/lib/env";
-import { Logo } from "@/components/Logo";
+import { StaffHeader } from "@/components/StaffHeader";
 
 export const metadata: Metadata = { title: "Team" };
 export const dynamic = "force-dynamic";
@@ -59,7 +59,8 @@ async function remove(storeId: string, userId: string) {
 
 export default async function Team({ searchParams }: { searchParams: Promise<{ store?: string; msg?: string }> }) {
   const sp = await searchParams;
-  const { db, store, role, user } = await staffContext(sp.store);
+  const ctx = await staffContext(sp.store);
+  const { db, store, role, user } = ctx;
   const { data: team } = await db.rpc("store_team", { p_store: store.id });
   const { data: invites } = await db.from("store_invites").select("id, email, role, expires_at, token")
     .eq("store_id", store.id).is("accepted_at", null).order("created_at", { ascending: false });
@@ -68,11 +69,12 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ s
 
   return (
     <>
-      <header className="top"><Logo /><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
+      <StaffHeader ctx={ctx} current="team" />
       <main style={{ maxWidth: 760 }}>
         <h1>Team</h1>
         <p className="muted">{store.name}</p>
         {sp.msg && <p className="panel" role="status">{sp.msg}</p>}
+        <p className="muted">Two-step sign-in status, last sign-ins and lost-phone resets are on the <Link href={`/dashboard/security?store=${store.id}`}>Security</Link> page.</p>
 
         <section className="card">
           <h2>People</h2>

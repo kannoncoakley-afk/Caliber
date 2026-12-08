@@ -43,9 +43,10 @@ export function daysSince(iso: string | null, now = Date.now()): number {
   return iso ? Math.floor((now - Date.parse(iso)) / 86_400_000) : 0;
 }
 
-/** Needs attention: a shipment 8+ days late, or a gun 10+ days on the shelf. */
+/** Needs attention: a shipment 8+ days late, a gun 10+ days on the shelf, or a denied check not yet cancelled. */
 export function needsAttention(t: Transfer, now = Date.now()): boolean {
   if (t.status === "expected") return daysSince(t.booked_at, now) >= 8;
+  if (t.nics_result === "denied" && (t.status === "arrived" || t.status === "scheduled")) return true;
   if (t.status === "arrived" || t.status === "scheduled") return daysSince(t.arrived_at, now) >= 10;
   return false;
 }

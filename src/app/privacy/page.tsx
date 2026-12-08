@@ -9,8 +9,9 @@ export default function Privacy() {
   return (
     <LegalPage title="Privacy Policy">
       <p>
-        {whoWeAre()} makes software that licensed firearm dealers use to handle
-        transfers: an online booking page, arrival check-in, pickup scheduling and order updates. This policy explains
+        {whoWeAre()} makes software that licensed firearm dealers use to run their shops: an online booking page for
+        transfers, arrival check-in, pickup scheduling, order updates, service orders for repairs and other work, and
+        inventory. This policy explains
         what information Caliber handles, why, and the choices you have.
       </p>
 
@@ -29,27 +30,32 @@ export default function Privacy() {
       <ul>
         <li>Your name, mobile number and, if you give one, your email address.</li>
         <li>Your order: the item&apos;s make and model, where you bought it, tracking numbers, your pickup time, and notes the store adds.</li>
+        <li>For a transfer pickup, the background check&apos;s result and dates the store records, so Caliber can stop a pickup the law doesn&apos;t allow.</li>
+        <li>For service work such as a repair: the item, its serial number, the work requested and done, the price, and the store&apos;s notes.</li>
         <li>Your choice about texts: whether you agreed, when, the exact wording you agreed to, and whether you later opted out.</li>
         <li>The updates we sent you and whether they were delivered.</li>
       </ul>
       <p>
         <b>From stores:</b> staff email addresses and roles; store details such as name, booking link, shipping details,
-        hours and fees; and a record of the store&apos;s acceptance of our Terms.
+        hours and fees; the store&apos;s inventory and service records; a record of the store&apos;s acceptance of our
+        Terms; and a sign-in record for each staff member: when they signed in, from what device and IP address, and
+        their two-step sign-in events. The store&apos;s owners and managers can see these records in its activity log.
       </p>
       <p>
         <b>From everyone:</b> basic technical information such as IP address and browser type, used to keep the service
         secure and block spam. Spam-check records that include an IP address are kept only briefly, normally 2 days or
-        less. Caliber uses cookies only to keep staff signed in, and no advertising or tracking cookies.
+        less; staff sign-in records stay in the store&apos;s activity log. Caliber uses cookies only to keep staff signed
+        in and to sign them out after the store&apos;s chosen idle time, and no advertising or tracking cookies.
       </p>
       <p>
         <b>What we don&apos;t collect:</b> Caliber does not ask for Social Security numbers, ID images or payment card
-        numbers. Form 4473 and background check records stay in the store&apos;s own compliance system; Caliber records
-        only that the store confirmed each step at pickup.
+        numbers. Form 4473 and the store&apos;s A&amp;D bound book stay in the store&apos;s own compliance system. For a
+        pickup, Caliber keeps only that the store checked ID and the 4473, and the background check&apos;s result and dates.
       </p>
 
       <h2>How we use it</h2>
       <ul>
-        <li>To run the service for the store: bookings, arrival updates, pickup scheduling and reminders.</li>
+        <li>To run the service for the store: bookings, arrival updates, pickup scheduling and reminders, service orders, inventory and the store&apos;s reports.</li>
         <li>To send the texts and emails you agreed to receive.</li>
         <li>To keep the service secure, prevent abuse and fix problems.</li>
         <li>To meet legal obligations.</li>
@@ -91,7 +97,7 @@ export default function Privacy() {
       <h2>Security</h2>
       <p>
         Information is encrypted in transit and at rest. Each store&apos;s records are kept separate, staff sign in with
-        their own accounts, and changes to orders are logged. No system is perfectly secure. If a breach affects your
+        their own accounts, stores can require two-step sign-in, and changes and sign-ins are logged. No system is perfectly secure. If a breach affects your
         information, we will tell the store right away and help it notify you as the law requires.
       </p>
 

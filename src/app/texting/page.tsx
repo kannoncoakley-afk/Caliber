@@ -14,8 +14,9 @@ export default function Texting() {
 
       <h2>What you&apos;ll get</h2>
       <p>
-        Texts about your transfer order: a booking confirmation, when it arrives, your pickup time, and reminders to
-        pick it up. No marketing or promotions.
+        Texts about your order with the store. For a transfer: a booking confirmation, when it arrives, your pickup
+        time, and reminders to pick it up. For service work such as a repair: when the store checks it in, when
+        it&apos;s ready, and reminders to pick it up. No marketing or promotions.
       </p>
 
       <h2>Who sends them</h2>
@@ -38,7 +39,7 @@ export default function Texting() {
       <p>Reply HELP to any text for help, or contact the store you booked with.</p>
 
       <h2>Not required</h2>
-      <p>You don&apos;t have to agree to texts to book a transfer. You can get updates by email instead.</p>
+      <p>You don&apos;t have to agree to texts to book a transfer or leave an item for service. You can get updates by email instead.</p>
 
       <h2>Carriers</h2>
       <p>Mobile carriers are not liable for delayed or undelivered messages.</p>

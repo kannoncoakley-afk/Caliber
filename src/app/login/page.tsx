@@ -20,7 +20,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             <button formAction={signIn}>Sign in</button>
             <button className="alt" formAction={signUp}>Create account</button>
           </div>
-          <p className="muted">Turn on multi-factor sign-in in your Supabase project before real stores use Caliber.</p>
+          <p className="muted">Each person gets their own account. After you sign in, turn on two-step sign-in under Security.</p>
         </form>
       </main>
     </>

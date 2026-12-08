@@ -4,12 +4,13 @@ import { staffContext } from "@/lib/staff";
 import { formatUsPhone } from "@/lib/phone";
 import { formatSlot, upcomingSlots } from "@/lib/slots";
 import { ageLabel, needsAttention } from "@/lib/transfers";
-import { STATUS_LABEL, type Transfer } from "@/lib/types";
-import { signOut } from "../login/actions";
+import { STATUS_LABEL, hasUpdate4, type Transfer } from "@/lib/types";
 import { acceptTerms, cancelTransfer, checkIn, counter, markArrived, saveNotes, schedulePickup, sendReminder, textsOff, textsOn } from "./actions";
 import { canText } from "@/lib/consent";
 import { TERMS_VERSION } from "@/lib/legal";
-import { Logo } from "@/components/Logo";
+import { localDate } from "@/lib/dates";
+import { NICS_LABEL, NICS_RESULTS, idCheckLabel, pickupCheck } from "@/lib/safety";
+import { StaffHeader } from "@/components/StaffHeader";
 
 export const metadata: Metadata = { title: "Transfer desk" };
 export const dynamic = "force-dynamic";
@@ -27,7 +28,9 @@ export default async function Dashboard({ searchParams }: {
   searchParams: Promise<{ store?: string; f?: string; q?: string; msg?: string }>;
 }) {
   const sp = await searchParams;
-  const { db, stores, store, role } = await staffContext(sp.store);
+  const ctx = await staffContext(sp.store);
+  const { db, store, role } = ctx;
+  const v4 = hasUpdate4(store);
   const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
   const { data } = await db.from("transfers").select("*").eq("store_id", store.id)
     .or(`status.in.(expected,arrived,scheduled),updated_at.gte.${since}`).order("booked_at", { ascending: false }).limit(500);
@@ -45,6 +48,7 @@ export default async function Dashboard({ searchParams }: {
     [t.number, t.customer_name, t.customer_phone, t.item_description, t.tracking].join(" ").toLowerCase().includes(q));
   const count = (k: FilterKey) => all.filter(FILTERS[k].test).length;
   const tz = store.timezone;
+  const today = localDate(tz);
   const slots = upcomingSlots(store.pickup_hours, tz);
   const s = store.id;
   const link = (k: FilterKey) => `/dashboard?store=${s}&f=${k}`;
@@ -57,18 +61,14 @@ export default async function Dashboard({ searchParams }: {
 
   return (
     <>
-      <header className="top">
-        <Logo />
-        {stores.length > 1 && stores.map((x) => <Link key={x.store.id} href={`/dashboard?store=${x.store.id}`}>{x.store.name}</Link>)}
-        <Link href={`/dashboard/new?store=${s}`}>New transfer</Link>
-        <Link href={`/dashboard/team?store=${s}`}>Team</Link>
-        <Link href={`/dashboard/settings?store=${s}`}>Settings</Link>
-        <Link href={`/dashboard/export?store=${s}`}>Export CSV</Link>
-        <form action={signOut}><button className="alt" type="submit">Sign out</button></form>
-      </header>
+      <StaffHeader ctx={ctx} current="desk" />
       <main>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "end" }}>
-          <div><h1>Transfer desk</h1><p className="muted">{store.name} · booking page: /s/{store.slug}</p></div>
+          <div><h1>Transfer desk</h1><p className="muted">{store.name} · booking page: /s/{store.slug}</p>
+            <div className="row">
+              <Link className="btn alt" href={`/dashboard/new?store=${s}`}>New transfer</Link>
+              <Link className="btn alt" href={`/dashboard/export?store=${s}`}>Export CSV</Link>
+            </div></div>
           <form action={checkIn.bind(null, s)} className="row">
             <input name="code" placeholder="Scan tracking or order number" aria-label="Tracking or order number" autoFocus autoComplete="off" style={{ width: 280 }} />
             <button type="submit">Check in</button>
@@ -93,7 +93,7 @@ export default async function Dashboard({ searchParams }: {
 
         <nav className="row" aria-label="Filter">
           {(Object.keys(FILTERS) as FilterKey[]).map((k) => (
-            <Link key={k} className={k === f ? "btn" : "btn alt"} href={link(k)}>{FILTERS[k].label} ({count(k)})</Link>
+            <Link key={k} className={k === f ? "btn" : "btn alt"} aria-current={k === f ? "true" : undefined} href={link(k)}>{FILTERS[k].label} ({count(k)})</Link>
           ))}
           <form className="row" style={{ marginLeft: "auto" }}>
             <input type="hidden" name="store" value={s} /><input type="hidden" name="f" value={f} />
@@ -106,10 +106,13 @@ export default async function Dashboard({ searchParams }: {
           {rows.map((t) => {
             const late = needsAttention(t);
             const age = ageLabel(t);
+            const denied = t.nics_result === "denied" && !["done", "cancelled"].includes(t.status);
+            const check = pickupCheck(t, { allowDefaultProceed: !!store.allow_default_proceed, today });
             return (
               <details key={t.id} className="card">
                 <summary className="row">
                   <span className={`pill ${late ? "late" : t.status}`}>{late ? "Needs attention" : STATUS_LABEL[t.status]}</span>
+                  {denied && <span className="pill late">Do not transfer</span>}
                   <b>#{t.number} {t.customer_name}</b>
                   <span>{t.item_description}</span>
                   <span className="muted">{age}{t.pickup_at && t.status === "scheduled" ? ` · ${formatSlot(t.pickup_at, tz)}` : ""}</span>
@@ -156,22 +159,48 @@ export default async function Dashboard({ searchParams }: {
                           <select name="slot" aria-label="Pickup time">{slots.map((d) => <option key={d.toISOString()} value={d.toISOString()}>{formatSlot(d, tz)}</option>)}</select>
                           <button className="alt" type="submit">Book pickup</button>
                         </form>
-                        <form action={counter.bind(null, s, t.id)}>
-                          <label className="check"><input type="checkbox" name="id_checked" defaultChecked={t.checklist.id_checked} />Valid photo ID matches the order</label>
-                          <label className="check"><input type="checkbox" name="form_4473_done" defaultChecked={t.checklist.form_4473_done} />Form 4473 completed</label>
-                          <label className="check"><input type="checkbox" name="background_proceed" defaultChecked={t.checklist.background_proceed} />Background check: proceed</label>
-                          <div className="row">
-                            <button type="submit" name="intent" value="complete">Complete pickup</button>
-                            <button className="alt" type="submit" name="intent" value="save">Save checklist</button>
-                          </div>
-                        </form>
+                        {v4 ? (
+                          <form action={counter.bind(null, s, t.id)} className="stack counter">
+                            <label className="check"><input type="checkbox" name="id_checked" defaultChecked={t.checklist.id_checked} />{idCheckLabel(t.firearm_type)}</label>
+                            <label className="check"><input type="checkbox" name="form_4473_done" defaultChecked={t.checklist.form_4473_done} />Form 4473 completed and signed by the buyer</label>
+                            <fieldset className="nics">
+                              <legend>Background check</legend>
+                              <div className="two">
+                                <div><label htmlFor={`nr-${t.id}`}>Result</label>
+                                  <select id={`nr-${t.id}`} name="nics_result" defaultValue={t.nics_result ?? ""}>
+                                    <option value="">Not run yet</option>
+                                    {NICS_RESULTS.map((r) => <option key={r} value={r}>{NICS_LABEL[r]}</option>)}
+                                  </select></div>
+                                <div><label htmlFor={`nc-${t.id}`}>First contacted NICS on</label>
+                                  <input id={`nc-${t.id}`} type="date" name="nics_contacted_on" max={today} defaultValue={t.nics_contacted_on ?? ""} /></div>
+                              </div>
+                              <div><label htmlFor={`nt-${t.id}`}>Transfer date NICS gave (delayed only)</label>
+                                <input id={`nt-${t.id}`} type="date" name="nics_transfer_date" defaultValue={t.nics_transfer_date ?? ""} style={{ maxWidth: 220 }} /></div>
+                              <p className={`check-status ${check.tone}`} role="status">{check.message}</p>
+                            </fieldset>
+                            <div className="row">
+                              {!denied && <button type="submit" name="intent" value="complete">Complete pickup</button>}
+                              <button className="alt" type="submit" name="intent" value="save">Save</button>
+                            </div>
+                          </form>
+                        ) : (
+                          <form action={counter.bind(null, s, t.id)}>
+                            <label className="check"><input type="checkbox" name="id_checked" defaultChecked={t.checklist.id_checked} />Valid photo ID matches the order</label>
+                            <label className="check"><input type="checkbox" name="form_4473_done" defaultChecked={t.checklist.form_4473_done} />Form 4473 completed</label>
+                            <label className="check"><input type="checkbox" name="background_proceed" defaultChecked={t.checklist.background_proceed} />Background check: proceed</label>
+                            <div className="row">
+                              <button type="submit" name="intent" value="complete">Complete pickup</button>
+                              <button className="alt" type="submit" name="intent" value="save">Save checklist</button>
+                            </div>
+                          </form>
+                        )}
                         <form action={sendReminder.bind(null, s, t.id)} style={{ marginTop: 8 }}><button className="alt" type="submit">Send reminder</button></form>
                       </>
                     )}
                     {!["done", "cancelled"].includes(t.status) && (
                       <form action={cancelTransfer.bind(null, s, t.id)} style={{ marginTop: 8 }}><button className="alt" type="submit">Cancel transfer</button></form>
                     )}
-                    {t.status === "done" && <p className="muted">Picked up {new Date(t.completed_at!).toLocaleDateString("en-US", { timeZone: tz })}. Form 4473 and background check records stay in your compliance system.</p>}
+                    {t.status === "done" && <p className="muted">Picked up {new Date(t.completed_at!).toLocaleDateString("en-US", { timeZone: tz })}{t.nics_result ? ` · background check: ${NICS_LABEL[t.nics_result]}` : ""}. The Form 4473 and NICS records stay in your compliance system.</p>}
                   </div>
                 </div>
               </details>

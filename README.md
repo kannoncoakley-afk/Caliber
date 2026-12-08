@@ -1,10 +1,14 @@
 # Caliber
 
-Transfer desk software for licensed firearms dealers (Stage 1 of the Caliber plan).
+Shop software for licensed firearms dealers: the transfer desk, service tickets,
+inventory, reports and account security.
 
 Customers book a transfer on the store's page, staff check packages in by scanning
 the tracking number, customers get a notice and pick a pickup time, and staff
-close the pickup with a counter checklist.
+close the pickup with a counter checklist that won't release a firearm on a denied,
+expired or early background check. Repairs and gunsmithing run on service tickets,
+stock is tracked by item with a reason for every change, and owners get reports and
+a full activity log.
 
 ## What's built
 
@@ -24,6 +28,16 @@ close the pickup with a counter checklist.
 | Notices by text and email with swappable providers | `src/lib/notify` |
 | Text opt-in: booking page box, staff-recorded consent, customer on/off from the order page | `src/lib/consent.ts`, `supabase/migrations/0003_consent_terms.sql` |
 | Terms acceptance at store setup and from the desk; Terms, Privacy and Texting pages | `src/lib/legal.ts`, `src/app/terms`, `src/app/privacy`, `src/app/texting` |
+| Pickup safety on the counter form: background check result and dates, 30-day limit, denial lock, delayed-check rule, age and residency on the ID line | `src/lib/safety.ts`, `src/app/dashboard` |
+| Service tickets for repairs, gunsmithing, cleaning and installs: work log, parts from inventory, bound-book reminder, ID check on return, printable tag and claim stub, texts and email | `src/app/dashboard/tickets`, `src/lib/tickets.ts` |
+| Customer service-order page with status and text on/off | `src/app/w/[token]` (unguessable link) |
+| Inventory: items, stock changes with reasons, shelf counts, scan a barcode or serial to open, low and aged stock, lost or stolen alerts with the ATF steps, CSV export | `src/app/dashboard/inventory`, `src/lib/inventory.ts` |
+| Reports for owners and managers: transfers, service work and stock over 30 days, 13 weeks or 12 months, compared with the period before | `src/app/dashboard/reports`, `src/lib/reports.ts`, `src/components/Charts.tsx` |
+| Activity log for owners and managers: every change, sign-in and settings change, with filters and CSV export | `src/app/dashboard/activity`, `src/lib/activity.ts` |
+| Two-step sign-in with an authenticator app, store rule to require it, owner reset for a lost phone, safety checklist | `src/app/dashboard/security`, `src/app/login/verify` |
+| Auto sign-out after a store-chosen idle time | `src/components/IdleGuard.tsx` |
+| Security headers, Content-Security-Policy, sign-in rate limits, security contact file | `next.config.ts`, `src/app/login/actions.ts`, `src/app/.well-known/security.txt` |
+| Database update for all of the above | `supabase/migrations/0004_security_inventory_tickets.sql` |
 
 ## Rules built into the code
 
@@ -34,9 +48,29 @@ close the pickup with a counter checklist.
   sets a "name used in texts" without firearm words.
 - **Forward-only statuses.** Expected → arrived → scheduled → done. Closed transfers
   cannot reopen, and pickup requires all three checklist items.
-- **No compliance records.** Caliber records only that ID, Form 4473 and the background
-  check were confirmed. The 4473 and NICS result stay in the store's compliance system.
-- **Nothing is deleted.** Transfers are cancelled, never deleted; every change is in the audit log.
+- **Not the compliance record.** Caliber records that ID and Form 4473 were confirmed, and the
+  background check result and dates so it can stop an unsafe pickup. The 4473 itself and the
+  A&D bound book stay in the store's compliance system.
+- **Pickup safety lock (27 CFR 478.102).** The database refuses to close a pickup when the
+  background check was denied, is dated in the future, or is more than 30 days old (counted
+  from the day after NICS was first contacted, ATF's method). A delayed check needs a proceed,
+  unless the owner chose to release on the NICS transfer date, and then not before that date.
+  A qualifying state permit replaces the check.
+- **Service returns.** A firearm on a service ticket goes back only to the person who left it,
+  after an ID check (enforced by the database). A firearm held overnight brings up the A&D
+  bound-book reminder until staff mark it logged.
+- **Stock changes are recorded moves.** Stock changes only through a move with a reason (received,
+  sold, used in a repair, damaged, lost or stolen, count correction). A serialized firearm is one
+  item with quantity 0 or 1. Lost or stolen stock shows the ATF 48-hour reporting steps.
+- **Two-step sign-in, enforced by the database.** When an owner requires it, Postgres itself
+  refuses store data to a session that hasn't entered an authenticator code, so a bug in the app
+  can't skip it. Anyone who has turned it on must enter a code at every sign-in.
+- **Sign-ins are logged.** Sign-ins, right and wrong two-step codes, resets and auto sign-outs go
+  in the activity log with the device and IP address.
+- **Owners and managers only.** Reports (sales, costs, stock value) and the activity log are
+  hidden from clerks.
+- **Nothing is deleted.** Transfers and tickets are cancelled, never deleted; items are archived;
+  every change is in the audit log.
 - **Texts only with consent.** A customer is texted only after opting in (the box on the
   booking page, the order page, or staff recording that they agreed). The exact words they
   agreed to, when and where are saved with the order, and opting out stops texts at once.
@@ -48,7 +82,9 @@ close the pickup with a counter checklist.
 
 1. Create a project at supabase.com (free tier is fine).
 2. In the Supabase SQL editor, run each file in `supabase/migrations/` in number order (0001, then 0002, …). Run each one once.
-3. In Supabase, turn on multi-factor authentication and email confirmation under Authentication.
+   Never run the files in `supabase/tests/`: they're for local testing and fail in Supabase.
+3. In Supabase, under Authentication, turn on email confirmation and make sure the authenticator
+   app (TOTP) option for multi-factor authentication is on.
 4. Copy `.env.example` to `.env.local` and fill in the Supabase URL and keys.
 5. `npm install`, then `npm run dev`, and open http://localhost:3000.
 6. Create an account, set up a store, then open `/s/<your-link>` to book a test transfer.
@@ -61,11 +97,14 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
 
 ## Tests
 
-- `npm test`: notice wording, text consent rules, pickup time math, phone numbers, CSV export.
+- `npm test`: notice wording, text consent rules, pickup time math, phone numbers, CSV export,
+  the background check rules, dates and money, two-step and device helpers, the security
+  headers, inventory and ticket rules, activity log wording and the report math.
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
-  records and Terms acceptance.
+  records, Terms acceptance, two-step lockout, the owner reset, the pickup safety lock,
+  ticket rules, stock moves and that one store can't touch another's stock or tickets.
   Needs Postgres installed locally.
 - `npm run typecheck` and `npm run build`.
 
@@ -102,7 +141,24 @@ Keep the logo's clear space equal to the brass round's width, and never stretch,
 - [ ] Terms of Service and Privacy Policy reviewed by a lawyer.
 - [ ] Supabase: MFA on, point-in-time backups on, separate projects for testing and production.
 - [ ] Add error monitoring (Sentry) and an uptime check.
+- [ ] Lawyer reviews what Caliber now keeps: staff sign-in IP addresses and devices, and background check results and dates.
+- [ ] Set `CONTACT_EMAIL` so `/.well-known/security.txt` tells researchers where to report security problems.
 
-## Next up (Stage 1 polish)
+## Roadmap
 
-Online fee payment (after a payment processor is chosen), then Module 2: customer profiles.
+Next:
+
+1. **Customer records.** One profile per customer across transfers, tickets and purchases, with their text consent history.
+2. **Inventory import and labels.** Bring stock in from a spreadsheet (CSV) and print barcode labels for the shelf.
+3. **Hide costs from clerks.** Clerks see prices and stock but not cost or margin.
+4. **Special orders and layaway.** Deposits, balances, due dates and reminders.
+
+Later:
+
+- Consignment: items sold for customers, with payouts.
+- Distributor catalog feeds: prices and availability, and ordering from them.
+- Online fee payment, then a point of sale, once a firearms-friendly payment processor is signed.
+- Online store with ship-to-dealer.
+- Sync with an electronic bound book (such as FastBound). The bound book stays the legal record.
+- Electronic Form 4473 and A&D bound book: only after a lawyer's review, since ATF has specific
+  requirements for electronic records.

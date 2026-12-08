@@ -20,10 +20,16 @@ export default function Terms() {
 
       <h2>1. The service</h2>
       <p>
-        Caliber helps stores manage firearm transfers: an online booking page, arrival check-in, pickup scheduling,
-        order updates to customers, and a record of each order. Caliber is software. It is not a firearms dealer, it
-        never handles firearms, it does not run background checks, and it does not replace the records the law
-        requires you to keep.
+        Caliber helps stores run their shops: firearm transfers (an online booking page, arrival check-in, pickup
+        scheduling, order updates to customers and a record of each order), service orders for repairs and other
+        work, inventory, reports, and account security. Caliber is software. It is not a firearms dealer, it never
+        handles firearms, it does not run background checks, and it does not replace the records the law requires
+        you to keep.
+      </p>
+      <p>
+        Caliber&apos;s safety checks, such as the background check rules at pickup, the bound-book reminders and the
+        lost or stolen firearm steps, are aids for your staff. They rely on what your staff enter, and they don&apos;t
+        replace your own judgment, your compliance system or your duty to follow the law.
       </p>
 
       <h2>2. Your responsibilities</h2>

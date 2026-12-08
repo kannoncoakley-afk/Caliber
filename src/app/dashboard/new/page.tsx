@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { z } from "zod";
@@ -7,7 +6,7 @@ import { normalizeUsPhone } from "@/lib/phone";
 import { notify } from "@/lib/transfers";
 import { optIn, staffConsentText } from "@/lib/consent";
 import type { Transfer } from "@/lib/types";
-import { Logo } from "@/components/Logo";
+import { StaffHeader } from "@/components/StaffHeader";
 
 export const metadata: Metadata = { title: "New transfer" };
 
@@ -51,10 +50,11 @@ async function create(storeId: string, form: FormData) {
 
 export default async function NewTransfer({ searchParams }: { searchParams: Promise<{ store?: string; error?: string }> }) {
   const sp = await searchParams;
-  const { store } = await staffContext(sp.store);
+  const ctx = await staffContext(sp.store);
+  const { store } = ctx;
   return (
     <>
-      <header className="top"><Logo /><Link href={`/dashboard?store=${store.id}`}>Back to desk</Link></header>
+      <StaffHeader ctx={ctx} current="desk" />
       <main className="narrow">
         <h1>New transfer</h1>
         <p className="muted">For a box that arrived without an online booking, or a customer at the counter.</p>
