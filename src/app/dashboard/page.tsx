@@ -11,6 +11,8 @@ import { TERMS_VERSION } from "@/lib/legal";
 import { localDate } from "@/lib/dates";
 import { NICS_LABEL, NICS_RESULTS, idCheckLabel, pickupCheck } from "@/lib/safety";
 import { StaffHeader } from "@/components/StaffHeader";
+import { CopyLink } from "@/components/CopyLink";
+import { bookingLink } from "@/lib/links";
 
 export const metadata: Metadata = { title: "Transfer desk" };
 export const dynamic = "force-dynamic";
@@ -64,7 +66,7 @@ export default async function Dashboard({ searchParams }: {
       <StaffHeader ctx={ctx} current="desk" />
       <main>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "end" }}>
-          <div><h1>Transfer desk</h1><p className="muted">{store.name} · booking page: /s/{store.slug}</p>
+          <div><h1>Transfer desk</h1><p className="muted">{store.name}<br /><CopyLink label="Customer booking page:" url={bookingLink(store)} /></p>
             <div className="row">
               <Link className="btn alt" href={`/dashboard/new?store=${s}`}>New transfer</Link>
               {canManage(role) && <Link className="btn alt" href={`/dashboard/export?store=${s}`}>Export CSV</Link>}

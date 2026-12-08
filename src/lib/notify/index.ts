@@ -21,6 +21,9 @@ async function sendSms(to: string, body: string): Promise<SendResult> {
   return { ok: false, error: `Unknown SMS provider ${provider}` };
 }
 
+/** False until an email service is connected: with the default "console" setting, emails only go to the server log. */
+export const emailIsConnected = () => (process.env.NOTIFY_EMAIL_PROVIDER ?? "console") !== "console";
+
 export async function sendEmail(to: string, subject: string, body: string): Promise<SendResult> {
   const provider = process.env.NOTIFY_EMAIL_PROVIDER ?? "console";
   if (provider === "console") {

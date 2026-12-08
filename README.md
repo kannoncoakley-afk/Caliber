@@ -20,7 +20,8 @@ a full activity log.
 | Store settings: text name, ship-to details, fee, storage days, time zone, pickup hours | `src/app/dashboard/settings` |
 | CSV export of all transfers and service tickets, for owners and managers | `src/app/dashboard/export`, `src/app/dashboard/tickets/export` |
 | Walk-in transfers entered by staff | `src/app/dashboard/new` |
-| Team: invite staff by email, roles, remove people | `src/app/dashboard/team`, `src/app/invite/[token]` |
+| Team: invite staff by email or a copied link, roles, remove people | `src/app/dashboard/team`, `src/app/invite/[token]` |
+| Copy buttons for the customer booking link (on the desk) and staff invite links | `src/components/CopyLink.tsx`, `src/lib/links.ts` |
 | Notes and message history on each order | `src/app/dashboard` |
 | Spam limits on the public booking and pickup forms | `src/lib/ratelimit.ts` |
 | Staff sign-in and store setup | `src/app/login`, `src/app/setup` |
@@ -101,7 +102,7 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
 - `npm test`: notice wording, text consent rules, pickup time math, phone numbers, CSV export,
   the background check rules, dates and money, two-step and device helpers, the security
   headers, inventory and ticket rules, the ticket export, activity log wording, the report math,
-  the install offer and the service worker.
+  the install offer, the service worker and the links Caliber sends.
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
@@ -115,8 +116,11 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
 
 ## Deploy
 
-Push to GitHub, import the repository in Vercel, add the same environment variables,
-and set `NEXT_PUBLIC_SITE_URL` to your domain.
+Push to GitHub, import the repository in Vercel and add the same environment variables.
+Links in texts, emails, invites and the booking link use `NEXT_PUBLIC_SITE_URL` when it is set,
+and otherwise Vercel's production address (your own domain, once you add one in Vercel).
+Until an email service is connected, the Team page says so and staff invites are sent by
+copying the invite link.
 
 ## Installing on a shop's computer
 
