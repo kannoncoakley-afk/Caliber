@@ -21,6 +21,7 @@ export const env = {
     const raw = need("NEXT_PUBLIC_SUPABASE_URL").trim();
     try { return new URL(raw).origin; } catch { throw new Error("NEXT_PUBLIC_SUPABASE_URL must look like https://xxxx.supabase.co"); }
   },
-  supabaseAnonKey: () => need("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
-  serviceRoleKey: () => need("SUPABASE_SERVICE_ROLE_KEY"),
+  // Trimmed: a key pasted with a stray space or line break still works.
+  supabaseAnonKey: () => need("NEXT_PUBLIC_SUPABASE_ANON_KEY").trim(),
+  serviceRoleKey: () => need("SUPABASE_SERVICE_ROLE_KEY").trim(),
 };

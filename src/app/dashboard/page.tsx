@@ -13,6 +13,8 @@ import { NICS_LABEL, NICS_RESULTS, idCheckLabel, pickupCheck } from "@/lib/safet
 import { StaffHeader } from "@/components/StaffHeader";
 import { CopyLink } from "@/components/CopyLink";
 import { bookingLink } from "@/lib/links";
+import { customerPagesProblem } from "@/lib/customer-pages";
+import { CustomerPagesWarning } from "@/components/CustomerPagesWarning";
 
 export const metadata: Metadata = { title: "Transfer desk" };
 export const dynamic = "force-dynamic";
@@ -33,6 +35,7 @@ export default async function Dashboard({ searchParams }: {
   const ctx = await staffContext(sp.store);
   const { db, store, role } = ctx;
   const v4 = hasUpdate4(store);
+  const customerCheck = customerPagesProblem(store.slug); // runs while the desk loads its own data
   const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
   const { data } = await db.from("transfers").select("*").eq("store_id", store.id)
     .or(`status.in.(expected,arrived,scheduled),updated_at.gte.${since}`).order("booked_at", { ascending: false }).limit(500);
@@ -42,6 +45,7 @@ export default async function Dashboard({ searchParams }: {
     ? await db.from("notices").select("transfer_id, channel, body, status, sent_at").eq("store_id", store.id)
         .in("transfer_id", all.map((t) => t.id)).order("sent_at", { ascending: false }).limit(2000)
     : { data: [] as Notice[] };
+  const customerProblem = await customerCheck;
   const noticesFor = (id: string) => ((noticeRows ?? []) as Notice[]).filter((n) => n.transfer_id === id);
   const stamp = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: store.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const f: FilterKey = sp.f && sp.f in FILTERS ? (sp.f as FilterKey) : "open";
@@ -76,6 +80,7 @@ export default async function Dashboard({ searchParams }: {
             <button type="submit">Check in</button>
           </form>
         </div>
+        {customerProblem && <CustomerPagesWarning problem={customerProblem} canFix={canManage(role)} />}
         {sp.msg && <p className="panel" role="status">{sp.msg}</p>}
         {role === "owner" && store.terms_version !== TERMS_VERSION && (
           <form action={acceptTerms.bind(null, s)} className="card stack">

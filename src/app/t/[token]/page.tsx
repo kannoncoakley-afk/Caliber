@@ -19,7 +19,8 @@ export default async function TrackPage({ params, searchParams }: {
   const sp = await searchParams;
   if (!/^[0-9a-f]{32}$/.test(token)) notFound();
   const db = supabaseAdmin();
-  const { data: t } = await db.from("transfers").select("*").eq("public_token", token).maybeSingle<Transfer>();
+  const { data: t, error: dbError } = await db.from("transfers").select("*").eq("public_token", token).maybeSingle<Transfer>();
+  if (dbError) console.error(`[transfer status page] database error: ${dbError.message}`);
   if (!t) notFound();
   const { data: store } = await db.from("stores").select("*").eq("id", t.store_id).single<Store>();
   if (!store) notFound();

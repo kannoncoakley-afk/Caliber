@@ -22,6 +22,7 @@ a full activity log.
 | Walk-in transfers entered by staff | `src/app/dashboard/new` |
 | Team: invite staff by email or a copied link, roles, remove people | `src/app/dashboard/team`, `src/app/invite/[token]` |
 | Copy buttons for the customer booking link (on the desk) and staff invite links | `src/components/CopyLink.tsx`, `src/lib/links.ts` |
+| Desk check that customers can open their pages, with the cause and the fix when they can't | `src/lib/customer-pages.ts`, `src/lib/supabase/keys.ts`, `src/components/CustomerPagesWarning.tsx` |
 | Notes and message history on each order | `src/app/dashboard` |
 | Spam limits on the public booking and pickup forms | `src/lib/ratelimit.ts` |
 | Staff sign-in and store setup | `src/app/login`, `src/app/setup` |
@@ -102,7 +103,7 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
 - `npm test`: notice wording, text consent rules, pickup time math, phone numbers, CSV export,
   the background check rules, dates and money, two-step and device helpers, the security
   headers, inventory and ticket rules, the ticket export, activity log wording, the report math,
-  the install offer, the service worker and the links Caliber sends.
+  the install offer, the service worker, the links Caliber sends and the secret-key check.
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
@@ -121,6 +122,11 @@ Links in texts, emails, invites and the booking link use `NEXT_PUBLIC_SITE_URL` 
 and otherwise Vercel's production address (your own domain, once you add one in Vercel).
 Until an email service is connected, the Team page says so and staff invites are sent by
 copying the invite link.
+
+Customer pages (booking, transfer and repair status) read the database with
+`SUPABASE_SERVICE_ROLE_KEY`; staff pages don't. If that key is missing or wrong, customers see
+"Page not found" while the desk works. The desk checks this on every load and shows the cause
+and the fix. Database errors on customer pages are also written to Vercel's logs.
 
 ## Installing on a shop's computer
 

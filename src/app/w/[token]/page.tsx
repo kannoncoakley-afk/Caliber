@@ -24,7 +24,8 @@ export default async function ServiceOrderPage({ params, searchParams }: {
   const sp = await searchParams;
   if (!/^[0-9a-f]{32}$/.test(token)) notFound();
   const db = supabaseAdmin();
-  const { data: t } = await db.from("work_tickets").select("*").eq("public_token", token).maybeSingle<WorkTicket>();
+  const { data: t, error: dbError } = await db.from("work_tickets").select("*").eq("public_token", token).maybeSingle<WorkTicket>();
+  if (dbError) console.error(`[repair status page] database error: ${dbError.message}`);
   if (!t) notFound();
   const { data: store } = await db.from("stores").select("*").eq("id", t.store_id).single<Store>();
   if (!store) notFound();

@@ -13,8 +13,9 @@ export default async function BookingPage({ params, searchParams }: {
 }) {
   const { slug } = await params;
   const { error } = await searchParams;
-  const { data: store } = await supabaseAdmin().from("stores")
+  const { data: store, error: dbError } = await supabaseAdmin().from("stores")
     .select("id, slug, name, notice_name, transfer_fee_cents, free_storage_days").eq("slug", slug).maybeSingle<Store>();
+  if (dbError) console.error(`[booking page] database error: ${dbError.message}`);
   if (!store) notFound();
   const fee = (store.transfer_fee_cents / 100).toFixed(2);
   const texts = smsDisclosure(store.notice_name);

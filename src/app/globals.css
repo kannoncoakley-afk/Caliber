@@ -40,6 +40,8 @@ main { max-width: 1100px; margin: 0 auto; padding: 32px max(4vw, 16px) 56px; }
 .panel { background: var(--panel); border-left: 3px solid var(--brass); border-radius: 8px; padding: 14px 16px; white-space: pre-wrap; }
 .muted { color: var(--mute); font-size: 14px; }
 .err { color: var(--red); font-weight: 600; }
+.panel.alert { border-left-color: var(--red); white-space: normal; margin: 16px 0; }
+.panel.alert p { margin: 0 0 8px; }
 
 /* Forms */
 .stack { display: grid; gap: 16px; }
