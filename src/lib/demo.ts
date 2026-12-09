@@ -1,15 +1,17 @@
 /**
- * Sample data for demo stores: transfers, service tickets and stock with weeks of history,
- * all made up. Customers have 555-01xx phone numbers (set aside for fiction) and
- * example.com email addresses, and serial numbers start with DEMO. Dates are counted back
- * from `now` in the store's time zone, so a refill always looks current.
+ * Sample data for demo stores: transfers, service tickets, stock with weeks of history and
+ * the bound book that goes with them, all made up. Customers have 555-01xx phone numbers
+ * (set aside for fiction), example.com email addresses and Anytown addresses; dealers have
+ * license numbers that can't be real (region 0); serial numbers start with DEMO. Dates are
+ * counted back from `now` in the store's time zone, so a refill always looks current.
  * Pure (no database calls), so tests/demo.test.ts can check it.
  */
-import { addDays, localDate } from "@/lib/dates";
+import { addDays, daysBetween, localDate } from "@/lib/dates";
+import { acquisitionDue, openWeekdays } from "@/lib/book";
 import { upcomingSlots, zonedToUtc } from "@/lib/slots";
 import { smsConsentText, staffConsentText } from "@/lib/consent";
 import { BLOCKED_WORDS, type NoticeTemplate } from "@/lib/notify/templates";
-import type { Checklist, ItemKind, MoveReason, NicsResult, TicketCategory, TicketStatus, TransferStatus } from "@/lib/types";
+import type { Checklist, DisposedKind, ItemKind, MoveReason, NicsResult, TicketCategory, TicketStatus, TransferStatus } from "@/lib/types";
 
 export const DEMO_DEFAULT_NAME = "Demo Store";
 
@@ -106,11 +108,45 @@ export interface DemoItem {
 
 export interface DemoMove { delta: number; reason: MoveReason; at: string; note: string | null; unit_cost_cents: number | null }
 
+/** A bound book line, tied to a sample order or ticket (by its customer's phone number) or a stock item (by SKU). */
+export interface DemoBookLine {
+  transfer: string | null;
+  ticket: string | null;
+  item: string | null;
+  manufacturer: string;
+  importer: string | null;
+  model: string;
+  serial: string;
+  type: string;
+  caliber: string;
+  acquired_on: string;
+  acquired_from_name: string;
+  acquired_from_address: string | null;
+  acquired_from_license: string | null;
+  brought_forward: string | null;
+  note: string | null;
+  entered_at: string;
+  disposed_on: string | null;
+  disposed_kind: DisposedKind | null;
+  disposed_to_name: string | null;
+  disposed_to_address: string | null;
+  disposed_to_license: string | null;
+  disposed_4473: string | null;
+  disposed_entered_at: string | null;
+}
+
 export interface DemoPlan {
   transfers: { row: DemoTransfer; notices: DemoNotice[] }[];
   tickets: { row: DemoTicket; notices: DemoNotice[]; notes: { body: string; at: string }[] }[];
   items: { row: DemoItem; moves: DemoMove[] }[];
+  /** In the order the lines were written, which is the order they're numbered in. */
+  book: DemoBookLine[];
+  /** A line written with a misread serial, then corrected, to show how corrections look. */
+  correction: { serial: string; to: string; reason: string } | null;
 }
+
+/** How many days before `now` a demo store's electronic book started (update 0006 sets the same). */
+export const DEMO_BOOK_STARTED_DAYS_AGO = 120;
 
 // Made-up customers. Phone numbers are 555-0101 and up; 555-0100 is the demo store's.
 const PEOPLE = [
@@ -138,7 +174,58 @@ const LONG_GUNS = [
   "Ruger American Ranch .300 BLK", "Savage 110 Hunter .308", "Browning BPS 12 ga", "Beretta A300 Outlander",
   "Marlin 336 .30-30", "Benelli M2 Field", "Bergara B-14 Ridge",
 ];
-const SOURCES = ["GunBroker", "Brownells", "Palmetto State Armory", "Primary Arms", "Private seller", "Bud's Gun Shop", "Online auction"];
+/** Made-up dealers that ship to the demo store. Region 0 license numbers don't exist. */
+const DEALERS = [
+  { name: "Sample Arms Distributing", license: "0-00-000-00-0A-00001" },
+  { name: "Example Sporting Goods", license: "0-00-000-00-0A-00002" },
+  { name: "Demo Outfitters", license: "0-00-000-00-0A-00003" },
+  { name: "Prairie Sample Supply", license: "0-00-000-00-0A-00004" },
+  { name: "Sample Auction Co.", license: "0-00-000-00-0A-00005" },
+];
+const SOURCES = [DEALERS[0].name, DEALERS[1].name, DEALERS[2].name, DEALERS[3].name, "Private seller", DEALERS[4].name, DEALERS[1].name];
+/** Made-up people who sold firearms to the store or shipped them in. */
+const SELLERS = ["Arlo Benson", "Mavis Quade", "Wendell Pike", "Opal Strickland", "Rex Halloran", "Ida Lowell"];
+const STREETS = ["Maple St", "Oak Ave", "Elm St", "Pine Rd", "Cedar Ln", "Walnut St", "Hickory Dr", "Birch Ave", "Willow Rd", "Ash St", "Prairie Ln"];
+/** A made-up address in a made-up town (no real ZIP code is 50000). */
+const addressOf = (i: number) => `${100 + ((i * 37) % 900)} ${STREETS[i % STREETS.length]}, Anytown, IA 50000`;
+
+/** How each sample firearm is written in the bound book. */
+const BOOK_INFO: Record<string, { maker: string; importer?: string; model: string; type: string; caliber: string }> = {
+  "Glock 19 Gen 5": { maker: "Glock", model: "19 Gen 5", type: "Pistol", caliber: "9mm" },
+  "Sig Sauer P365 XL": { maker: "Sig Sauer", model: "P365 XL", type: "Pistol", caliber: "9mm" },
+  "Smith & Wesson M&P Shield Plus": { maker: "Smith & Wesson", model: "M&P Shield Plus", type: "Pistol", caliber: "9mm" },
+  "Springfield Hellcat Pro": { maker: "HS Produkt", importer: "Springfield Armory", model: "Hellcat Pro", type: "Pistol", caliber: "9mm" },
+  "Ruger LCP Max": { maker: "Ruger", model: "LCP Max", type: "Pistol", caliber: ".380 ACP" },
+  "CZ P-10 C": { maker: "CZ", importer: "CZ-USA", model: "P-10 C", type: "Pistol", caliber: "9mm" },
+  "Walther PDP Compact": { maker: "Walther", importer: "Walther Arms", model: "PDP Compact", type: "Pistol", caliber: "9mm" },
+  "Taurus GX4": { maker: "Taurus", model: "GX4", type: "Pistol", caliber: "9mm" },
+  "Glock 43X MOS": { maker: "Glock", model: "43X MOS", type: "Pistol", caliber: "9mm" },
+  "Ruger GP100 .357": { maker: "Ruger", model: "GP100", type: "Revolver", caliber: ".357 Magnum" },
+  "Kimber Micro 9": { maker: "Kimber", model: "Micro 9", type: "Pistol", caliber: "9mm" },
+  "Beretta APX A1": { maker: "Beretta", importer: "Beretta USA", model: "APX A1", type: "Pistol", caliber: "9mm" },
+  "HK VP9": { maker: "Heckler & Koch", importer: "Heckler & Koch Inc.", model: "VP9", type: "Pistol", caliber: "9mm" },
+  "Canik TP9SF": { maker: "Canik", importer: "Century Arms", model: "TP9SF", type: "Pistol", caliber: "9mm" },
+  "S&W Model 686": { maker: "Smith & Wesson", model: "686", type: "Revolver", caliber: ".357 Magnum" },
+  "Ruger 10/22 Carbine": { maker: "Ruger", model: "10/22 Carbine", type: "Rifle", caliber: ".22 LR" },
+  "Remington 870 Express": { maker: "Remington", model: "870 Express", type: "Shotgun", caliber: "12 GA" },
+  "Mossberg 590A1": { maker: "Mossberg", model: "590A1", type: "Shotgun", caliber: "12 GA" },
+  "Tikka T3x Lite 6.5 Creedmoor": { maker: "Tikka", importer: "Beretta USA", model: "T3x Lite", type: "Rifle", caliber: "6.5 Creedmoor" },
+  "Henry Big Boy .357": { maker: "Henry", model: "Big Boy", type: "Rifle", caliber: ".357 Magnum" },
+  "Ruger American Ranch .300 BLK": { maker: "Ruger", model: "American Ranch", type: "Rifle", caliber: ".300 Blackout" },
+  "Savage 110 Hunter .308": { maker: "Savage", model: "110 Hunter", type: "Rifle", caliber: ".308 Win" },
+  "Browning BPS 12 ga": { maker: "Browning", model: "BPS", type: "Shotgun", caliber: "12 GA" },
+  "Beretta A300 Outlander": { maker: "Beretta", importer: "Beretta USA", model: "A300 Outlander", type: "Shotgun", caliber: "12 GA" },
+  "Marlin 336 .30-30": { maker: "Marlin", model: "336", type: "Rifle", caliber: ".30-30" },
+  "Benelli M2 Field": { maker: "Benelli", importer: "Benelli USA", model: "M2 Field", type: "Shotgun", caliber: "12 GA" },
+  "Bergara B-14 Ridge": { maker: "Bergara", model: "B-14 Ridge", type: "Rifle", caliber: "6.5 Creedmoor" },
+  // Service tickets and stock.
+  "Benelli M2 Field 12 ga": { maker: "Benelli", importer: "Benelli USA", model: "M2 Field", type: "Shotgun", caliber: "12 GA" },
+  "Savage Axis .270": { maker: "Savage", model: "Axis", type: "Rifle", caliber: ".270 Win" },
+  "Sig Sauer P365": { maker: "Sig Sauer", model: "P365", type: "Pistol", caliber: "9mm" },
+  "Remington 870 Express (used)": { maker: "Remington", model: "870 Express", type: "Shotgun", caliber: "12 GA" },
+  "Smith & Wesson M&P15 Sport III": { maker: "Smith & Wesson", model: "M&P15 Sport III", type: "Rifle", caliber: "5.56 NATO" },
+  "Henry Classic Lever Action .22": { maker: "Henry", model: "H001", type: "Rifle", caliber: ".22 LR" },
+};
 
 /** Small seeded random numbers, so the same day gives the same sample data. */
 function random(seed: number) {
@@ -193,13 +280,17 @@ export function demoData(c: DemoContext): DemoPlan {
 
   // Transfers ------------------------------------------------------------------------
   const transfers: DemoPlan["transfers"] = [];
+  const bookAs = new Map<string, "log" | "skip" | "late" | "misread">();
   let person = 0;
   const addTransfer = (o: {
     status: TransferStatus; booked: string; arrived?: string | null; completed?: string | null; pickup?: string | null;
     handgun: boolean; item: string; walkIn?: boolean; tracked?: boolean; optOut?: boolean; notes?: string;
     nics?: { result: NicsResult; contacted: string | null; transferDate?: string }; reminderAt?: string;
+    /** In the bound book: written on time (the default), never written, written late, or written with a misread serial. */
+    book?: "log" | "skip" | "late" | "misread";
   }) => {
     const i = person++;
+    bookAs.set(phoneOf(i), o.book ?? "log");
     const name = PEOPLE[i];
     const booked = o.walkIn && o.arrived ? o.arrived : o.booked;
     const c0 = consent(i, booked, o.walkIn ? "staff" : "booking_page", o.optOut ? later(o.arrived ?? booked, 60 * 30) : null);
@@ -222,6 +313,7 @@ export function demoData(c: DemoContext): DemoPlan {
     if (o.status === "scheduled" || (o.status === "done" && o.pickup)) say("scheduled", later(o.arrived!, 180));
     if (o.status === "done") say("completed", later(o.completed!, 1));
     transfers.push({ row, notices });
+    return i;
   };
 
   // Waiting on shipments: two are late, which the desk flags.
@@ -232,10 +324,12 @@ export function demoData(c: DemoContext): DemoPlan {
   addTransfer({ status: "expected", booked: at(9, "18:30"), handgun: true, item: HANDGUNS[5], tracked: false, notes: "Seller hasn't shipped yet. Customer is following up." });
   addTransfer({ status: "expected", booked: at(11, "07:55"), handgun: false, item: LONG_GUNS[4] });
   // On the shelf.
-  addTransfer({ status: "arrived", booked: at(6, "20:15"), arrived: at(0, "09:40"), handgun: true, item: HANDGUNS[2] });
+  // Arrived this morning: due in the bound book by the next business day, so not written yet.
+  addTransfer({ status: "arrived", booked: at(6, "20:15"), arrived: at(0, "09:40"), handgun: true, item: HANDGUNS[2], book: "skip" });
   addTransfer({ status: "arrived", booked: at(8, "10:30"), arrived: at(openDay(2), "11:20"), handgun: true, item: HANDGUNS[3] });
-  addTransfer({ status: "arrived", booked: at(12, "16:45"), arrived: at(openDay(4), "13:10"), handgun: false, item: LONG_GUNS[3], optOut: true });
-  addTransfer({ status: "arrived", booked: at(20, "09:05"), arrived: at(openDay(13), "10:50"), handgun: true, item: HANDGUNS[4],
+  // Never written in the bound book (overdue), and one written late: what Caliber flags.
+  addTransfer({ status: "arrived", booked: at(12, "16:45"), arrived: at(openDay(4), "13:10"), handgun: false, item: LONG_GUNS[3], optOut: true, book: "skip" });
+  addTransfer({ status: "arrived", booked: at(20, "09:05"), arrived: at(openDay(13), "10:50"), handgun: true, item: HANDGUNS[4], book: "late",
     reminderAt: at(openDay(5), "10:00"), notes: "Left a voicemail too. Storage fees start after 14 days." });
   const delayedOn = dayOf(openDay(2));
   addTransfer({ status: "arrived", booked: at(9, "14:20"), arrived: at(openDay(3), "15:30"), handgun: false, item: LONG_GUNS[8],
@@ -245,11 +339,12 @@ export function demoData(c: DemoContext): DemoPlan {
   // Pickups booked: the store's next open slots.
   const slots = upcomingSlots(c.pickupHours, c.timezone, c.now);
   const slot = (n: number) => (slots[Math.min(n, slots.length - 1)] ?? new Date(nowMs + (n + 1) * 86_400_000)).toISOString();
-  addTransfer({ status: "scheduled", booked: at(10, "17:25"), arrived: at(openDay(3), "10:05"), pickup: slot(0), handgun: true, item: HANDGUNS[6] });
+  addTransfer({ status: "scheduled", booked: at(10, "17:25"), arrived: at(openDay(3), "10:05"), pickup: slot(0), handgun: true, item: HANDGUNS[6], book: "misread" });
   addTransfer({ status: "scheduled", booked: at(14, "13:40"), arrived: at(openDay(6), "14:45"), pickup: slot(1), handgun: false, item: LONG_GUNS[1] });
   addTransfer({ status: "scheduled", booked: at(7, "08:50"), arrived: at(openDay(2), "16:00"), pickup: slot(3), handgun: true, item: HANDGUNS[0], walkIn: true });
   // Picked up over the last 12 weeks, for the reports.
   const doneDays = [2, 4, 5, 8, 10, 12, 15, 17, 19, 22, 25, 27, 31, 34, 36, 40, 45, 48, 52, 57, 63, 68, 74, 80];
+  let twoHandguns = -1; // the first pickup's customer also buys a handgun from stock that day
   doneDays.forEach((d, k) => {
     const doneAgo = openDay(d);
     const arrivedAgo = openDay(doneAgo + 1 + ((k * 3) % 6));
@@ -257,12 +352,13 @@ export function demoData(c: DemoContext): DemoPlan {
     const handgun = k % 3 !== 2;
     const completed = at(doneAgo, pick(["10:20", "11:05", "12:40", "15:10", "16:35", "17:20"]));
     const permit = k % 8 === 5;
-    addTransfer({
+    const i = addTransfer({
       status: "done", booked: at(bookedAgo, shopTime()), arrived: at(arrivedAgo, shopTime()), completed,
       pickup: later(completed, -10), handgun, item: handgun ? HANDGUNS[(k + 9) % HANDGUNS.length] : LONG_GUNS[(k + 6) % LONG_GUNS.length],
       walkIn: k % 7 === 4,
       nics: permit ? { result: "permit", contacted: null } : { result: "proceed", contacted: localDay(completed) },
     });
+    if (k === 0) twoHandguns = i;
   });
   addTransfer({ status: "cancelled", booked: at(26, "19:00"), handgun: true, item: HANDGUNS[13], notes: "Seller cancelled the sale and refunded the customer." });
   addTransfer({ status: "cancelled", booked: at(41, "12:30"), arrived: at(openDay(36), "11:00"), handgun: false, item: LONG_GUNS[10],
@@ -345,7 +441,8 @@ export function demoData(c: DemoContext): DemoPlan {
   gun("Smith & Wesson M&P15 Sport III", "Smith & Wesson", "M&P15 Sport III", "5.56 NATO", false, 58000, 69999, 35, 3);
   gun("Henry Classic Lever Action .22", "Henry", "H001", ".22 LR", false, 30000, 37999, 15);
   gun("Savage 110 Hunter .308", "Savage", "110 Hunter", ".308 Win", false, 52000, 64999, 220);
-  gun("Walther PDP Compact", "Walther", "PDP Compact", "9mm", false, 52500, 62999, 28, 16);
+  // Sold the same day as the first pickup, to the same customer: a multiple handgun sale.
+  gun("Walther PDP Compact", "Walther", "PDP Compact", "9mm", false, 52500, 62999, 28, 2);
 
   /** Day by day for 12 weeks: sales most shop days, restocks when stock runs low. */
   const stock = (o: {
@@ -400,7 +497,104 @@ export function demoData(c: DemoContext): DemoPlan {
   stock({ kind: "accessory", name: "Cleaning rod, 36 in", brand: "Tipton", sku: "AC-ROD-36", location: "Wall B", cost: 1800, price: 2999, start: 6, reorder: 2, restockTo: 6, sellChance: 0.08, most: 1,
     damaged: { daysAgo: 6, note: "Bent in the back room." } });
 
-  return { transfers, tickets, items };
+  // Bound book ---------------------------------------------------------------------------
+  // A line for every firearm the store has had: orders that arrived, firearms left for
+  // service overnight, and stock. Written on time, except what Caliber is there to catch:
+  // an order that arrived today (due tomorrow), one never written (overdue), one written
+  // late, a misread serial put right with a correction, and a multiple handgun sale.
+  const open = openWeekdays(c.pickupHours);
+  const blank = {
+    transfer: null, ticket: null, item: null, importer: null, brought_forward: null, note: null,
+    disposed_on: null, disposed_kind: null, disposed_to_name: null, disposed_to_address: null,
+    disposed_to_license: null, disposed_4473: null, disposed_entered_at: null,
+  };
+  const described = (what: string) => {
+    const f = BOOK_INFO[what];
+    return { manufacturer: f.maker, importer: f.importer ?? null, model: f.model, type: f.type, caliber: f.caliber };
+  };
+  const ago = (day: string) => Math.max(0, daysBetween(day, today));
+  const seller = (n: number) => ({ acquired_from_name: SELLERS[n % SELLERS.length], acquired_from_address: addressOf(n + 7), acquired_from_license: null });
+  let serials = 0;
+  const book: DemoBookLine[] = [];
+  let correction: DemoPlan["correction"] = null;
+
+  for (const { row: t } of transfers) {
+    const as = bookAs.get(t.customer_phone) ?? "log";
+    if (!t.arrived_at || as === "skip") continue;
+    const i = PEOPLE.indexOf(t.customer_name);
+    const arrived = localDay(t.arrived_at);
+    const dealer = DEALERS.find((d) => d.name === t.source);
+    const from = dealer ? { acquired_from_name: dealer.name, acquired_from_address: null, acquired_from_license: dealer.license } : seller(i);
+    // Late: written the business day after it was due.
+    const entered = as === "late" ? at(ago(addDays(acquisitionDue(arrived, open), 1)), "16:20") : later(t.arrived_at, 25);
+    const serial = `DEMO-S${4021 + 113 * serials++}`;
+    const line: DemoBookLine = { ...blank, ...described(t.item_description), ...from, serial, acquired_on: arrived, transfer: t.customer_phone, entered_at: entered };
+    if (t.status === "done" && t.completed_at) {
+      Object.assign(line, {
+        disposed_on: localDay(t.completed_at), disposed_kind: "sale", disposed_to_name: t.customer_name,
+        disposed_to_address: addressOf(i), disposed_entered_at: later(t.completed_at, 2),
+      });
+    } else if (t.status === "cancelled") {
+      const back = addDays(arrived, 2) < today ? addDays(arrived, 2) : today;
+      Object.assign(line, dealer
+        ? { disposed_kind: "licensee", disposed_to_name: dealer.name, disposed_to_license: dealer.license }
+        : { disposed_kind: "return", disposed_to_name: from.acquired_from_name, disposed_to_address: from.acquired_from_address },
+      { disposed_on: back, disposed_entered_at: at(ago(back), "15:05") });
+    }
+    if (as === "misread") {
+      // Written with the last two digits swapped; the correction puts the real serial back.
+      const swapped = serial.slice(0, -2) + serial.slice(-1) + serial.slice(-2, -1);
+      line.serial = swapped !== serial ? swapped : serial.slice(0, -1) + ((Number(serial.slice(-1)) + 1) % 10);
+      correction = { serial: line.serial, to: serial, reason: "Last two digits of the serial were swapped when it was written in. Checked against the firearm." };
+    }
+    book.push(line);
+  }
+
+  for (const { row: k } of tickets) {
+    if (!k.is_firearm || !k.serial) continue;
+    const inDay = localDay(k.received_at);
+    const outDay = k.closed_at ? localDay(k.closed_at) : null;
+    if ((outDay ?? today) <= inDay) continue; // back the same day: no line needed
+    const i = PEOPLE.indexOf(k.customer_name);
+    const line: DemoBookLine = {
+      ...blank, ...described(k.item_description), serial: k.serial, acquired_on: inDay, ticket: k.customer_phone,
+      acquired_from_name: k.customer_name, acquired_from_address: addressOf(i), acquired_from_license: null,
+      entered_at: later(k.received_at, 60 * 20),
+    };
+    if (k.status === "picked_up" && k.closed_at) {
+      Object.assign(line, {
+        disposed_on: outDay, disposed_kind: "return", disposed_to_name: k.customer_name, disposed_to_address: addressOf(i),
+        disposed_entered_at: later(k.closed_at, 3),
+      });
+    }
+    book.push(line);
+  }
+
+  let buyer = person; // sample customers who bought from stock
+  items.filter((x) => x.row.kind === "firearm" && x.row.serial).forEach(({ row: g, moves }, n) => {
+    const received = moves[0].at;
+    const sold = moves.find((m) => m.reason === "sold");
+    // On hand from before the electronic book started: brought forward from the paper book.
+    const carried = daysBetween(g.received_on, today) > DEMO_BOOK_STARTED_DAYS_AGO;
+    const dealer = DEALERS[n % DEALERS.length];
+    const line: DemoBookLine = {
+      ...blank, ...described(g.name), serial: g.serial!, acquired_on: g.received_on, item: g.sku,
+      ...(g.condition === "used" ? seller(n + 3) : { acquired_from_name: dealer.name, acquired_from_address: null, acquired_from_license: dealer.license }),
+      entered_at: carried ? at(DEMO_BOOK_STARTED_DAYS_AGO - 1, "09:30") : later(received, 20),
+      brought_forward: carried ? `Paper bound book, page ${14 + n}, line ${3 + 2 * n}` : null,
+    };
+    if (sold) {
+      const who = g.name === "Walther PDP Compact" && twoHandguns >= 0 ? twoHandguns : buyer++;
+      Object.assign(line, {
+        disposed_on: localDay(sold.at), disposed_kind: "sale", disposed_to_name: PEOPLE[who], disposed_to_address: addressOf(who),
+        disposed_entered_at: later(sold.at, 4),
+      });
+    }
+    book.push(line);
+  });
+  book.sort((a, b) => a.entered_at.localeCompare(b.entered_at));
+
+  return { transfers, tickets, items, book, correction };
 }
 
 /** Running stock never goes below zero, a firearm is 0 or 1, and the result is the quantity on hand. */

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { staffContext } from "@/lib/staff";
 import { localDate } from "@/lib/dates";
-import { hasUpdate4 } from "@/lib/types";
+import { hasUpdate4, hasUpdate6 } from "@/lib/types";
 import { StaffHeader } from "@/components/StaffHeader";
 import { Update4Notice } from "@/components/Update4Notice";
 import { createItem } from "../actions";
@@ -25,7 +25,7 @@ export default async function NewItem({ searchParams }: { searchParams: Promise<
             {sp.error && <p className="err" role="alert">{sp.error}</p>}
             <form className="stack card" action={createItem.bind(null, store.id)}>
               <ItemFields today={localDate(store.timezone)} withQuantity />
-              <NotBoundBook />
+              <NotBoundBook bookOn={hasUpdate6(store) && !!store.book_enabled} adding />
               <button type="submit">Add item</button>
             </form>
           </>

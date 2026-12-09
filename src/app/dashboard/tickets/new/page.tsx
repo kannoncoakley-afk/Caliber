@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { staffContext } from "@/lib/staff";
 import { localDate } from "@/lib/dates";
 import { TICKET_CATEGORIES, TICKET_CATEGORY_LABEL } from "@/lib/tickets";
-import { hasUpdate4 } from "@/lib/types";
+import { hasUpdate4, hasUpdate6 } from "@/lib/types";
 import { StaffHeader } from "@/components/StaffHeader";
 import { Update4Notice } from "@/components/Update4Notice";
 import { createTicket } from "../actions";
@@ -16,6 +16,7 @@ export default async function NewTicket({ searchParams }: { searchParams: Promis
   const { db, store } = ctx;
   const { data: team } = await db.rpc("store_team", { p_store: store.id });
   const today = localDate(store.timezone);
+  const bookOn = hasUpdate6(store) && !!store.book_enabled;
   return (
     <>
       <StaffHeader ctx={ctx} current="tickets" />
@@ -43,8 +44,10 @@ export default async function NewTicket({ searchParams }: { searchParams: Promis
                 <div><label htmlFor="estimate">Estimate ($, optional)</label><input id="estimate" name="estimate" inputMode="decimal" /></div>
               </div>
               <label className="check"><input type="checkbox" name="is_firearm" defaultChecked />It&apos;s a firearm (not just a part or optic)</label>
-              <label className="check"><input type="checkbox" name="logged_in_book" />Already logged in the A&amp;D bound book</label>
-              <p className="fine">A firearm that stays overnight goes in your A&amp;D bound book. It goes back only to the person who left it.</p>
+              {!bookOn && <label className="check"><input type="checkbox" name="logged_in_book" />Already logged in the A&amp;D bound book</label>}
+              <p className="fine">{bookOn
+                ? "A firearm that stays overnight goes in the bound book: the ticket gives you a button that fills in most of the line. It goes back only to the person who left it."
+                : "A firearm that stays overnight goes in your A&D bound book. It goes back only to the person who left it."}</p>
               <div><label htmlFor="work">Work requested</label><textarea id="work" name="work" rows={3} required maxLength={2000} placeholder="What the customer asked for, and anything they mentioned" /></div>
               <div className="two">
                 <div><label htmlFor="promised_on">Promised by</label><input id="promised_on" name="promised_on" type="date" min={today} /></div>

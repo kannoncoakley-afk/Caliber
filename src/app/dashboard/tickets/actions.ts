@@ -11,7 +11,9 @@ import { optIn, optOut, staffConsentText } from "@/lib/consent";
 import { notifyTicket } from "@/lib/ticket-notices";
 import { noticeOutcome } from "@/lib/notify/outcome";
 import { TICKET_CATEGORIES, TICKET_STATUS_LABEL, isClosed, nextStatuses } from "@/lib/tickets";
-import { hasUpdate4, type TicketCategory, type TicketStatus, type WorkTicket } from "@/lib/types";
+import { hasUpdate4, hasUpdate6, type BookEntry, type Store, type TicketCategory, type TicketStatus, type WorkTicket } from "@/lib/types";
+import { readDisposition, type DispositionFields } from "@/lib/book";
+import { linesFor, recordDisposition } from "@/lib/book-data";
 
 const go = (path: string, msg: string, key: "msg" | "error" = "msg"): never => {
   revalidatePath("/dashboard/tickets");
@@ -26,7 +28,14 @@ async function loadTicket(storeId: string, id: string) {
   return { ...ctx, t: t as WorkTicket, page };
 }
 
-async function save(ctx: Awaited<ReturnType<typeof loadTicket>>, patch: Partial<WorkTicket>) {
+type Ctx = Awaited<ReturnType<typeof loadTicket>>;
+
+const bookOn = (store: Store) => hasUpdate6(store) && !!store.book_enabled;
+
+/** Kept from one day to the next: the firearm belongs in the bound book. */
+const keptOvernight = (t: WorkTicket, tz: string) => localDate(tz, new Date(t.received_at)) < localDate(tz);
+
+async function save(ctx: Ctx, patch: Partial<WorkTicket>) {
   const { data, error } = await ctx.db.from("work_tickets").update(patch).eq("id", ctx.t.id).select("*").single<WorkTicket>();
   if (error || !data) {
     go(ctx.page, error?.message.includes("person who left it") ? "Check the ID first: a firearm goes back only to the person who left it."
@@ -68,7 +77,7 @@ export async function createTicket(storeId: string, form: FormData) {
     store_id: store.id, category: d.category, customer_name: d.name, customer_phone: d.phone,
     customer_email: d.email || null, item_description: d.item, serial: d.serial || null, is_firearm: isFirearm,
     work_requested: d.work, promised_on: d.promised_on || null, estimate_cents: estimate,
-    assigned_to: d.assigned_to || null, logged_in_book: isFirearm && form.get("logged_in_book") === "on",
+    assigned_to: d.assigned_to || null, logged_in_book: isFirearm && !bookOn(store) && form.get("logged_in_book") === "on",
     ...(form.get("sms_ok") === "on" ? optIn("staff", staffConsentText(store.notice_name)) : {}),
   }).select("*").single<WorkTicket>();
   if (error || !t) go(back, error?.message.includes("someone on your team") ? "Assign the ticket to someone on your team." : "Could not save. Check each field.", "error");
@@ -77,7 +86,9 @@ export async function createTicket(storeId: string, form: FormData) {
     ? ` ${t!.customer_name} has no text opt-in or email, so call them when it's ready.`
     : ` ${noticeOutcome(t!.customer_name, sent)}`;
   go(`/dashboard/tickets/${t!.id}?store=${store.id}`,
-    `Ticket #${t!.number} opened.${reached}${isFirearm && !t!.logged_in_book ? " If the firearm stays overnight, log it in your A&D bound book." : ""}`);
+    `Ticket #${t!.number} opened.${reached}${!isFirearm || t!.logged_in_book ? ""
+      : bookOn(store) ? " If the firearm stays overnight, log it in the bound book (the button is on this ticket)."
+      : " If the firearm stays overnight, log it in your A&D bound book."}`);
 }
 
 export async function setTicketStatus(storeId: string, id: string, status: TicketStatus) {
@@ -107,7 +118,8 @@ export async function saveTicketDetails(storeId: string, id: string, form: FormD
     work_requested: work, work_done: String(form.get("work_done") ?? "").trim().slice(0, 4000) || null,
     promised_on: promised || null, estimate_cents: estimate, final_cents: final, assigned_to: assigned || null,
     serial: String(form.get("serial") ?? "").trim().slice(0, 60) || null, is_firearm: isFirearm,
-    logged_in_book: isFirearm && form.get("logged_in_book") === "on", paid: form.get("paid") === "on",
+    logged_in_book: isFirearm && (bookOn(ctx.store) ? ctx.t.logged_in_book : form.get("logged_in_book") === "on"),
+    paid: form.get("paid") === "on",
   });
   go(ctx.page, "Saved.");
 }
@@ -139,7 +151,10 @@ export async function addTicketPart(storeId: string, id: string, form: FormData)
   go(ctx.page, error ? (error.message.includes("not enough stock") ? "Not enough of that part in stock." : "Could not record the part.") : "Part recorded and taken out of stock.", error ? "error" : "msg");
 }
 
-/** The customer collects the item. A firearm needs the ID check. */
+/**
+ * The customer collects the item. A firearm needs the ID check. With the bound book on, a
+ * firearm kept overnight must be in the book first, and its return is written there too.
+ */
 export async function returnTicket(storeId: string, id: string, form: FormData) {
   const ctx = await loadTicket(storeId, id);
   if (isClosed(ctx.t.status)) go(ctx.page, "This ticket is already closed.", "error");
@@ -147,17 +162,55 @@ export async function returnTicket(storeId: string, id: string, form: FormData) 
   if (ctx.t.is_firearm && !checked) go(ctx.page, "Check the ID first: a firearm goes back only to the person who left it. Anyone else needs a Form 4473.", "error");
   const final = parseCents(form.get("final"), 10_000_000);
   if (final === undefined) go(ctx.page, "Check the final amount: a number like 85 or 85.00.", "error");
+  const book = await returnForBook(ctx);
   const t = await save(ctx, {
     status: "picked_up", returned_to_owner_checked: checked, final_cents: final ?? ctx.t.final_cents, paid: form.get("paid") === "on",
   });
-  go(ctx.page, `Ticket #${t.number} closed: returned to ${t.customer_name}.${t.is_firearm && t.logged_in_book ? " Record the return in your A&D bound book." : ""}`);
+  let msg = `Ticket #${t.number} closed: returned to ${t.customer_name}.`;
+  for (const { line, ret } of book) {
+    const out = await recordDisposition(ctx.db, ctx.store, line, ret);
+    msg += "error" in out
+      ? ` The bound book was NOT updated for line ${line.number}: ${out.error} Record the return from the bound book's to-do list.`
+      : ` Bound book: ${out.msg}`;
+  }
+  if (!bookOn(ctx.store) && t.is_firearm && t.logged_in_book) msg += " Record the return in your A&D bound book.";
+  go(ctx.page, msg);
+}
+
+/** The ticket's open lines and their returns, checked before the ticket closes. */
+async function returnForBook(ctx: Ctx): Promise<{ line: BookEntry; ret: DispositionFields }[]> {
+  if (!bookOn(ctx.store) || !ctx.t.is_firearm) return [];
+  const lines = await linesFor(ctx.db, ctx.store.id, "ticket_id", [ctx.t.id]);
+  if (lines.length === 0 && keptOvernight(ctx.t, ctx.store.timezone)) {
+    return go(ctx.page, "This firearm was kept overnight, so it must be in the bound book before it goes back. Log it in the bound book, then return it.", "error");
+  }
+  const today = localDate(ctx.store.timezone);
+  const out: { line: BookEntry; ret: DispositionFields }[] = [];
+  for (const line of lines.filter((l) => !l.disposed_on)) {
+    // It goes back to the person who left it: the name and address it was received from.
+    const ret = new FormData();
+    ret.set("kind", "return");
+    ret.set("disposed_on", today);
+    ret.set("name", line.acquired_from_name);
+    ret.set("address", line.acquired_from_address ?? "");
+    ret.set("license", line.acquired_from_license ?? "");
+    const r = readDisposition(ret, today, line.acquired_on, !!ctx.store.book_numbered_4473);
+    if ("error" in r) {
+      return go(ctx.page, `Line ${line.number} in the bound book needs fixing before the return can be recorded: ${r.error} Record the return from the line instead.`, "error");
+    }
+    out.push({ line, ret: r.data });
+  }
+  return out;
 }
 
 export async function cancelTicket(storeId: string, id: string) {
   const ctx = await loadTicket(storeId, id);
   if (isClosed(ctx.t.status)) go(ctx.page, "This ticket is already closed.", "error");
   const t = await save(ctx, { status: "cancelled" });
-  go(ctx.page, `Ticket #${t.number} cancelled.`);
+  const open = bookOn(ctx.store) && t.is_firearm ? (await linesFor(ctx.db, ctx.store.id, "ticket_id", [t.id])).filter((l) => !l.disposed_on) : [];
+  go(ctx.page, `Ticket #${t.number} cancelled.` + (open.length
+    ? ` Its firearm is still on hand in the bound book (line ${open.map((l) => l.number).join(", ")}). When it goes back, record the return from the bound book.`
+    : ""));
 }
 
 export async function remindTicket(storeId: string, id: string) {

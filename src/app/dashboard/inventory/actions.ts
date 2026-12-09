@@ -6,11 +6,30 @@ import { staffContext } from "@/lib/staff";
 import { parseCents } from "@/lib/money";
 import { isDateString, localDate } from "@/lib/dates";
 import { ITEM_KINDS, ADJUST_REASONS, signedDelta } from "@/lib/inventory";
-import { hasUpdate4, type InventoryItem, type ItemKind, type MoveReason } from "@/lib/types";
+import { hasUpdate4, hasUpdate6, type BookEntry, type DisposedKind, type InventoryItem, type ItemKind, type MoveReason, type Store } from "@/lib/types";
+import { linesFor } from "@/lib/book-data";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+const bookOn = (store: Store) => hasUpdate6(store) && !!store.book_enabled;
+
+/** The book line on hand for an inventory firearm: tied to the item, or else the only one with its serial. */
+async function openLineFor(db: SupabaseClient, store: Store, item: Pick<InventoryItem, "id" | "serial">): Promise<BookEntry | null> {
+  const linked = (await linesFor(db, store.id, "item_id", [item.id])).find((l) => !l.disposed_on);
+  if (linked || !item.serial) return linked ?? null;
+  const { data } = await db.from("book_entries").select("*").eq("store_id", store.id).is("disposed_on", null)
+    .is("item_id", null).ilike("serial", item.serial.replace(/[\\%_]/g, "\\$&")).limit(2);
+  return data?.length === 1 ? (data[0] as BookEntry) : null;
+}
+
+/** A firearm leaving stock for one of these reasons is a disposition of this kind in the book. */
+const BOOK_KIND: Partial<Record<MoveReason, DisposedKind>> = {
+  sold: "sale", transferred_out: "licensee", lost_stolen: "lost_stolen", damaged: "other", other: "other",
+};
 
 const go = (path: string, msg: string, key: "msg" | "error" = "msg"): never => {
-  revalidatePath("/dashboard/inventory");
-  redirect(`${path}${path.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(msg)}`);
+  revalidatePath("/dashboard", "layout");
+  const [base, hash] = path.split("#"); // the message goes in the query, before any #section
+  redirect(`${base}${base.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(msg)}${hash ? `#${hash}` : ""}`);
 };
 
 const opt = (form: FormData, name: string, max: number) => {
@@ -70,7 +89,11 @@ export async function createItem(storeId: string, form: FormData) {
   const { data: item, error } = await db.from("inventory_items")
     .insert({ ...data, store_id: store.id, quantity }).select("id").single();
   if (error || !item) go(back, friendly(error?.message, error?.code), "error");
-  go(`/dashboard/inventory/${item!.id}?store=${store.id}`, `Added ${data.name}.${data.kind === "firearm" ? " Record it in your A&D bound book too." : ""}`);
+  if (data.kind === "firearm" && quantity > 0 && bookOn(store)) {
+    // Straight on to its line in the book, filled in from the item.
+    go(`/dashboard/book/new?store=${store.id}&item=${item!.id}`, `Added ${data.name} to inventory. Now write it in the bound book: check the details against the firearm and add who it came from.`);
+  }
+  go(`/dashboard/inventory/${item!.id}?store=${store.id}`, `Added ${data.name}.${data.kind === "firearm" && !bookOn(store) ? " Record it in your A&D bound book too." : ""}`);
 }
 
 export async function updateItem(storeId: string, id: string, form: FormData) {
@@ -101,9 +124,18 @@ export async function adjustStock(storeId: string, id: string, form: FormData) {
   });
   if (error) go(page, error.message.includes("not enough stock") ? `Not enough stock for that: ${error.message.replace(/^.*not enough stock: /, "")}.`
     : error.message.includes("0 or 1") ? "A serialized firearm is one item: quantity 0 or 1." : "Could not save the change.", "error");
-  go(page, reason === "lost_stolen"
-    ? "Recorded as lost or stolen. Report it to ATF within 48 hours (see below) and to local police."
-    : "Stock updated.");
+  const lostMsg = "Recorded as lost or stolen. Report it to ATF within 48 hours and to local police.";
+  if (delta! < 0 && bookOn(store)) {
+    // A firearm that left stock: go on to record where it went, on its line in the book.
+    const { data: item } = await db.from("inventory_items").select("id, kind, serial, quantity").eq("id", id).eq("store_id", store.id)
+      .maybeSingle<Pick<InventoryItem, "id" | "kind" | "serial" | "quantity">>();
+    const line = item?.kind === "firearm" && item.quantity === 0 ? await openLineFor(db, store, item) : null;
+    if (line) {
+      go(`/dashboard/book/${line.id}?store=${store.id}${BOOK_KIND[reason] ? `&kind=${BOOK_KIND[reason]}` : ""}#dispose`,
+        `${reason === "lost_stolen" ? lostMsg : "Stock updated."} Now record where it went in the bound book (line ${line.number}).`);
+    }
+  }
+  go(page, reason === "lost_stolen" ? `${lostMsg} See the steps below.` : "Stock updated.");
 }
 
 /** A physical count: sets the quantity to what's on the shelf, as a count correction. */

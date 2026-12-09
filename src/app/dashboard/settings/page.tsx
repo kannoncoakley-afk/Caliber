@@ -5,6 +5,7 @@ import { staffContext } from "@/lib/staff";
 import { StaffHeader } from "@/components/StaffHeader";
 import { smsIsConnected } from "@/lib/notify";
 import { DemoSection } from "./DemoSection";
+import { BookSection } from "./BookSection";
 
 export const metadata: Metadata = { title: "Store settings" };
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -31,7 +32,7 @@ async function save(storeId: string, form: FormData) {
   redirect(`/dashboard/settings?store=${store.id}&${error ? `error=${encodeURIComponent("Only owners and managers can change settings, and every field must be valid.")}` : "saved=1"}`);
 }
 
-export default async function Settings({ searchParams }: { searchParams: Promise<{ store?: string; error?: string; saved?: string; demo_error?: string }> }) {
+export default async function Settings({ searchParams }: { searchParams: Promise<{ store?: string; error?: string; saved?: string; demo_error?: string; book_msg?: string; book_error?: string }> }) {
   const sp = await searchParams;
   const ctx = await staffContext(sp.store);
   const { store, role } = ctx;
@@ -69,6 +70,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <button type="submit">Save settings</button>
         </form>
 
+        <BookSection store={store} role={role} msg={sp.book_msg} error={sp.book_error} />
         <DemoSection store={store} role={role} error={sp.demo_error} textsConnected={smsIsConnected()}
           demos={ctx.stores.filter((x) => x.store.is_demo).map((x) => ({ id: x.store.id, name: x.store.name }))} />
       </main>

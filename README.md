@@ -1,14 +1,15 @@
 # Caliber
 
 Shop software for licensed firearms dealers: the transfer desk, service tickets,
-inventory, reports and account security.
+inventory, the electronic bound book, reports and account security.
 
 Customers book a transfer on the store's page, staff check packages in by scanning
 the tracking number, customers get a notice and pick a pickup time, and staff
 close the pickup with a counter checklist that won't release a firearm on a denied,
 expired or early background check. Repairs and gunsmithing run on service tickets,
 stock is tracked by item with a reason for every change, and owners get reports and
-a full activity log.
+a full activity log. Stores that turn on the bound book get an A&D record that fills
+itself in from that work: the pickup and the service return write where each firearm went.
 
 ## What's built
 
@@ -33,7 +34,7 @@ a full activity log.
 | Text opt-in: booking page box, staff-recorded consent, customer on/off from the order page | `src/lib/consent.ts`, `supabase/migrations/0003_consent_terms.sql` |
 | Terms acceptance at store setup and from the desk; Terms, Privacy and Texting pages | `src/lib/legal.ts`, `src/app/terms`, `src/app/privacy`, `src/app/texting` |
 | Pickup safety on the counter form: background check result and dates, 30-day limit, denial lock, delayed-check rule, age and residency on the ID line | `src/lib/safety.ts`, `src/app/dashboard` |
-| Service tickets for repairs, gunsmithing, cleaning and installs: work log, parts from inventory, bound-book reminder, ID check on return, printable tag and claim stub, texts and email | `src/app/dashboard/tickets`, `src/lib/tickets.ts` |
+| Service tickets for repairs, gunsmithing, cleaning and installs: work log, parts from inventory, bound book line when a firearm is kept overnight, ID check on return, printable tag and claim stub, texts and email | `src/app/dashboard/tickets`, `src/lib/tickets.ts` |
 | Customer service-order page with status and text on/off | `src/app/w/[token]` (unguessable link) |
 | Inventory: items, stock changes with reasons, shelf counts, scan a barcode or serial to open, low and aged stock, lost or stolen alerts with the ATF steps, CSV export | `src/app/dashboard/inventory`, `src/lib/inventory.ts` |
 | Reports for owners and managers: transfers, service work and stock over 30 days, 13 weeks or 12 months, compared with the period before | `src/app/dashboard/reports`, `src/lib/reports.ts`, `src/components/Charts.tsx` |
@@ -42,8 +43,9 @@ a full activity log.
 | Auto sign-out after a store-chosen idle time | `src/components/IdleGuard.tsx` |
 | Install as an app: one click in Chrome and Edge, the steps on iPhone, iPad and Mac Safari, taskbar shortcuts, and a plain page when the internet is down | `src/components/InstallApp.tsx`, `src/lib/install.ts`, `src/app/manifest.ts`, `public/sw.js`, `public/offline.html` |
 | Security headers, Content-Security-Policy, sign-in rate limits, security contact file | `next.config.ts`, `src/app/login/actions.ts`, `src/app/.well-known/security.txt` |
+| Electronic bound book (A&D record), turned on by the owner: lines filled in from transfers, service tickets and stock; the pickup and the service return record where the firearm went; a to-do list with ATF's deadlines over the store's business days; multiple handgun sale (Form 3310.4) alerts; linking a line brought forward from paper to its order; corrections that keep the original; search, print for ATF, a corrections report and the daily download | `src/app/dashboard/book`, `src/lib/book.ts`, `src/lib/book-data.ts`, `src/app/dashboard/settings/BookSection.tsx` |
 | Demo stores for sales visits and staff training: weeks of sample orders, service tickets, stock and messages dated from today; never sends texts or emails; refill or delete from Settings | `src/lib/demo.ts`, `src/lib/demo-store.ts`, `src/app/dashboard/demo`, `src/app/dashboard/settings/DemoSection.tsx` |
-| Database updates for all of the above | `supabase/migrations/0004_security_inventory_tickets.sql`, `supabase/migrations/0005_demo_stores.sql` (demo stores) |
+| Database updates for all of the above | `supabase/migrations/0004_security_inventory_tickets.sql`, `supabase/migrations/0005_demo_stores.sql` (demo stores), `supabase/migrations/0006_bound_book.sql` (bound book) |
 
 ## Rules built into the code
 
@@ -54,17 +56,29 @@ a full activity log.
   sets a "name used in texts" without firearm words.
 - **Forward-only statuses.** Expected → arrived → scheduled → done. Closed transfers
   cannot reopen, and pickup requires all three checklist items.
-- **Not the compliance record.** Caliber records that ID and Form 4473 were confirmed, and the
-  background check result and dates so it can stop an unsafe pickup. The 4473 itself and the
-  A&D bound book stay in the store's compliance system.
+- **The 4473 stays on paper.** Caliber records that ID and Form 4473 were confirmed, and the
+  background check result and dates so it can stop an unsafe pickup. The 4473 itself stays in
+  the store's files. The A&D bound book is kept in Caliber only when the owner turns it on
+  (see Bound book below); until then it stays in the store's own book.
 - **Pickup safety lock (27 CFR 478.102).** The database refuses to close a pickup when the
   background check was denied, is dated in the future, or is more than 30 days old (counted
   from the day after NICS was first contacted, ATF's method). A delayed check needs a proceed,
   unless the owner chose to release on the NICS transfer date, and then not before that date.
   A qualifying state permit replaces the check.
 - **Service returns.** A firearm on a service ticket goes back only to the person who left it,
-  after an ID check (enforced by the database). A firearm held overnight brings up the A&D
-  bound-book reminder until staff mark it logged.
+  after an ID check (enforced by the database). A firearm held overnight goes in the bound book:
+  with Caliber's book on, it can't go back until it's logged, and the return writes the
+  disposition; with the book off, the ticket shows the A&D reminder until staff mark it logged.
+- **The bound book is permanent (27 CFR 478.125(e), ATF Ruling 2016-1).** Postgres refuses to
+  delete a line or a correction. A line changes only by recording where the firearm went, once,
+  or by an owner's or manager's correction with a reason, which keeps the values it replaced.
+  Lines are numbered by the database in order and keep their number, store and entry time.
+  Linking only fills an empty link to an order, ticket or item. The same serial number can't be
+  on hand twice, dates can't be in the future, and a disposition can't come before the receipt.
+- **Pickups write the book.** With the book on, a firearm must have its line before the pickup
+  can be completed, and staff confirm the serial number against the line. Completing the pickup
+  records the sale to the buyer, by address or by the 4473 number when the store files its
+  4473s in number order.
 - **Stock changes are recorded moves.** Stock changes only through a move with a reason (received,
   sold, used in a repair, damaged, lost or stolen, count correction). A serialized firearm is one
   item with quantity 0 or 1. Lost or stolen stock shows the ATF 48-hour reporting steps.
@@ -77,7 +91,8 @@ a full activity log.
   hidden from clerks.
 - **Nothing is deleted.** Transfers and tickets are cancelled, never deleted; items are archived;
   every change is in the audit log. The one exception is a demo store, which its owner can empty
-  or delete. A store is made as a demo or not and can never change, so this can't reach a real store.
+  or delete, sample bound book included. A store is made as a demo or not and can never change,
+  so this can't reach a real store.
 - **Demo stores never send.** Texts, emails and staff invites from a demo store are never sent,
   and its customer pages say it's a demo. Sample customers use 555-01xx phone numbers and
   example.com emails, which belong to no one.
@@ -113,14 +128,18 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
   the background check rules, dates and money, two-step and device helpers, the security
   headers, inventory and ticket rules, the ticket export, activity log wording, the report math,
   the install offer, the service worker, the links Caliber sends, the secret-key check, and
-  what staff are told when a notice goes out, fails or can't be sent, and the demo store's
-  sample data (fake contacts only, dates in order, every status shown, stock never below zero).
+  what staff are told when a notice goes out, fails or can't be sent, the bound book (business
+  days and deadlines, the to-do list, multiple handgun sales, what a line and a disposition need,
+  corrections, the download), and the demo store's sample data (fake contacts only, dates in
+  order, every status shown, stock never below zero, a sample book that follows the rules).
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
   records, Terms acceptance, two-step lockout, the owner reset, the pickup safety lock,
-  ticket rules, stock moves, that one store can't touch another's stock or tickets, and demo
-  stores (only their owner can empty or delete one, and a real store can't be either).
+  ticket rules, stock moves, that one store can't touch another's stock or tickets, demo
+  stores (only their owner can empty or delete one, and a real store can't be either), and the
+  bound book (off until the owner turns it on, numbering, no edits or deletes, dispositions,
+  corrections, links, downloads, and one store can't read or write another's book).
   Needs Postgres installed locally.
 - `npm run typecheck` and `npm run build`.
 - GitHub runs all of the above on every push to `main`, on pull requests and every Monday
@@ -142,8 +161,43 @@ store switcher at the top to go back to your real store.
 - Delete it from its Settings when you're done. You can have 3 at a time.
 - The Activity page lists the sample data at the time it was loaded, not at the sample dates,
   because the activity log can't be backdated.
+- Its bound book is on, with about 50 sample lines over four months: lines brought forward from
+  a paper book, a correction, a line logged late, a possible multiple handgun sale, and two
+  firearms on the desk not logged yet (one overdue), so the to-do list has something to show.
 
-Needs database update 0005.
+Needs database update 0005, and 0006 for the sample bound book.
+
+## Bound book
+
+Caliber can be the store's firearms acquisition and disposition (A&D) record, kept
+electronically as ATF Ruling 2016-1 allows. The owner turns it on in Settings, under Bound
+book, with the store's license number. Until then nothing changes for that store.
+
+- **Switching from paper.** For each firearm still on hand, write "Transferred to electronic
+  record" and the date in the paper book as its disposition, then log it in Caliber with
+  "Brought forward from the paper book" checked and where it is in the paper book. Caliber
+  checks that box itself for anything received before the electronic book started. Keep the
+  paper book.
+- **Filling itself in.** An order that arrives, a service firearm kept overnight, and a firearm
+  added to inventory each show "Log in bound book", with the line filled in from what staff
+  already entered. A line brought forward with no link can be linked to its order: logging the
+  order again finds the serial number and offers to link instead of writing it twice.
+- **Where it went.** Completing a pickup records the sale; returning a service firearm records
+  the return to its owner; selling a firearm from inventory opens its line to record the buyer.
+  Anything else (back to the distributor, lost or stolen) is recorded from the line.
+- **Deadlines.** The book's to-do list shows what isn't logged or disposed yet, with ATF's
+  deadline (close of the next business day for a receipt, 7 days for a disposition), counting
+  the days the store is open from its pickup hours. The desk shows the same on each order.
+- **Multiple handgun sales.** Two or more handguns to the same person within five business days
+  bring up a Form 3310.4 alert with the lines and the deadline.
+- **For an inspection.** Search by serial, name, model or line number; Print for ATF lays the
+  book out in ATF's columns, as corrected or as first written; Corrections lists every change
+  with the old and new values, who made it and why.
+- **Daily copy.** Owners and managers download a copy (CSV) each day the store is open and keep
+  it at the store. The book page says when today's copy hasn't been downloaded.
+
+Before a store relies on it, its attorney or ATF Industry Operations Investigator should look
+over the setup; the store remains responsible to ATF for its records. Needs database update 0006.
 
 ## Deploy
 
@@ -207,6 +261,8 @@ Keep the logo's clear space equal to the brass round's width, and never stretch,
 - [ ] Supabase: MFA on, point-in-time backups on, separate projects for testing and production.
 - [ ] Add error monitoring (Sentry) and an uptime check.
 - [ ] Lawyer reviews what Caliber now keeps: staff sign-in IP addresses and devices, and background check results and dates.
+- [ ] Lawyer, and if possible an ATF Industry Operations Investigator, reviews the bound book against 27 CFR 478.125 and ATF Ruling 2016-1 before the first store turns it on.
+- [ ] Supabase Pro with daily backups before any store keeps its bound book in Caliber.
 - [ ] Set `CONTACT_EMAIL` so `/.well-known/security.txt` tells researchers where to report security problems.
 
 ## Roadmap
@@ -224,6 +280,6 @@ Later:
 - Distributor catalog feeds: prices and availability, and ordering from them.
 - Online fee payment, then a point of sale, once a firearms-friendly payment processor is signed.
 - Online store with ship-to-dealer.
-- Sync with an electronic bound book (such as FastBound). The bound book stays the legal record.
-- Electronic Form 4473 and A&D bound book: only after a lawyer's review, since ATF has specific
-  requirements for electronic records.
+- Import a bound book from another system (such as FastBound) with a spreadsheet (CSV).
+- Electronic Form 4473: only after a lawyer's review, since ATF has specific requirements for
+  electronic records.

@@ -246,6 +246,18 @@ details.table-view[open] > summary { border: 0; }
 section.report { margin-top: 36px; }
 section.report > h2 { font-size: 24px; }
 
+/* Bound book */
+.serial { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .03em; }
+.book-print { max-width: none; page: book; }
+.book-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 4px 24px; margin-bottom: 12px; }
+.book-head h1 { font-size: 22px; }
+.book-head p { margin: 0; }
+table.atf { font-size: 12.5px; border: 1px solid var(--line); background: var(--surface); }
+table.atf th, table.atf td { border: 1px solid var(--line); padding: 4px 6px; }
+table.atf thead th { background: var(--panel); font-size: 11.5px; vertical-align: bottom; }
+table.atf td.pre { white-space: pre-line; }
+@page book { size: landscape; margin: 10mm; }
+
 /* Service tag and claim stub */
 .print-page { max-width: 720px; }
 .tag { background: var(--surface); border: 2px dashed var(--ink); border-radius: 12px; padding: 16px 20px; margin-bottom: 20px; }
@@ -261,4 +273,8 @@ section.report > h2 { font-size: 24px; }
   main { padding: 0; max-width: none; }
   .card { box-shadow: none; break-inside: avoid; }
   .tag { border-color: #000; break-inside: avoid; }
+  table.atf { font-size: 8.5pt; background: #fff; }
+  table.atf th, table.atf td { border-color: #000; }
+  table.atf thead th { background: #eee; }
+  table.atf tr { break-inside: avoid; }
 }

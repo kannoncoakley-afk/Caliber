@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { staffContext } from "@/lib/staff";
-import { localDate } from "@/lib/dates";
+import { formatDay, localDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { ADJUST_REASONS, ITEM_KIND_LABEL, LOST_STOLEN_STEPS, MOVE_REASON_LABEL, isAged, stockState } from "@/lib/inventory";
-import { hasUpdate4, type InventoryItem, type InventoryMove } from "@/lib/types";
+import { hasUpdate4, hasUpdate6, type BookEntry, type InventoryItem, type InventoryMove } from "@/lib/types";
+import { linesFor } from "@/lib/book-data";
+import { DISPOSED_KIND_SHORT, acquisitionDue, openWeekdays } from "@/lib/book";
 import { StaffHeader } from "@/components/StaffHeader";
 import { Update4Notice } from "@/components/Update4Notice";
 import { adjustStock, setArchived, setCount, updateItem } from "../actions";
@@ -38,6 +40,17 @@ export default async function ItemPage({ params, searchParams }: {
   const lostStolen = moves.some((m) => m.reason === "lost_stolen");
   const st = stockState(item);
   const firearm = item.kind === "firearm";
+  const bookOn = hasUpdate6(store) && !!store.book_enabled && firearm;
+  // Its lines in the book: tied to this item, or else an on-hand line with the same serial.
+  let lines: BookEntry[] = bookOn ? await linesFor(db, s, "item_id", [item.id]) : [];
+  if (bookOn && lines.length === 0 && item.serial) {
+    const { data } = await db.from("book_entries").select("*").eq("store_id", s).is("disposed_on", null)
+      .ilike("serial", item.serial.replace(/[\\%_]/g, "\\$&")).limit(5);
+    lines = (data ?? []) as BookEntry[];
+  }
+  const openLine = lines.find((l) => !l.disposed_on);
+  const bookDue = acquisitionDue(item.received_on, openWeekdays(store.pickup_hours));
+  const startedOn = store.book_started_at ? localDate(store.timezone, new Date(store.book_started_at)) : today;
 
   return (
     <>
@@ -63,6 +76,30 @@ export default async function ItemPage({ params, searchParams }: {
           </div>
         )}
         {isAged(item, today) && <p className="panel">On the shelf since {item.received_on}. Consider a markdown to free up the cash.</p>}
+        {bookOn && (lines.length > 0 ? (
+          <section className={`card${item.quantity === 0 && openLine ? " alert-card" : ""}`}>
+            <b>Bound book</b>
+            <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0" }}>
+              {lines.map((l) => (
+                <li key={l.id}>
+                  <Link href={`/dashboard/book/${l.id}?store=${s}`}>Line {l.number}</Link>: {l.manufacturer} {l.model}, serial <span className="serial">{l.serial}</span>
+                  <span className="muted"> · {l.disposed_on && l.disposed_kind ? `${DISPOSED_KIND_SHORT[l.disposed_kind]} ${formatDay(l.disposed_on)}` : "On hand"}</span>
+                </li>
+              ))}
+            </ul>
+            {item.quantity === 0 && openLine && (
+              <p className="row" style={{ margin: "8px 0 0" }}><span className="err">It&apos;s out of stock, but the book still shows it on hand.</span>
+                <Link className="btn small" href={`/dashboard/book/${openLine.id}?store=${s}#dispose`}>Record where it went</Link></p>
+            )}
+          </section>
+        ) : item.quantity > 0 && (
+          <section className={`card row${bookDue < today && item.received_on >= startedOn ? " alert-card" : ""}`} style={{ justifyContent: "space-between" }}>
+            <span>{item.received_on < startedOn
+              ? "Not in the bound book yet. It was in stock before your electronic book started: bring it forward."
+              : `Not in the bound book yet. ${bookDue < today ? "Was due" : "Due"} ${formatDay(bookDue)}.`}</span>
+            <Link className="btn" href={`/dashboard/book/new?store=${s}&item=${item.id}`}>Log in bound book</Link>
+          </section>
+        ))}
 
         <div className="two" style={{ alignItems: "start", marginTop: 16 }}>
           <section className="card stack">
@@ -89,7 +126,7 @@ export default async function ItemPage({ params, searchParams }: {
               </div>
               <div><button className="alt" type="submit">Save count</button></div>
             </form>
-            {firearm && <NotBoundBook />}
+            {firearm && <NotBoundBook bookOn={bookOn} />}
           </section>
 
           <section className="card">

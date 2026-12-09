@@ -14,6 +14,7 @@ const STORE: Store = {
   pickup_hours: { mon: ["11:00", "16:30"], tue: ["11:00", "16:30"], wed: ["11:00", "16:30"], thu: ["11:00", "16:30"], fri: ["11:00", "16:30"], sat: ["10:00"] },
   terms_version: "2026-12-01", terms_accepted_at: null, terms_accepted_by: null,
   require_mfa: false, idle_timeout_minutes: 0, allow_default_proceed: false, is_demo: true,
+  book_enabled: true, book_started_at: "2026-08-11T15:00:00Z", book_numbered_4473: false, license_number: null,
 };
 
 type Row = Record<string, unknown>;
@@ -24,8 +25,13 @@ type Row = Record<string, unknown>;
  */
 function fakeDb(fail?: string) {
   const saved: Record<string, Row[]> = {};
+  const calls: { fn: string; args: Row }[] = [];
   let next = 0;
   const db = {
+    rpc(fn: string, args: Row) {
+      calls.push({ fn, args });
+      return Promise.resolve({ data: null, error: fn === fail ? { message: "only an owner or manager can correct the bound book" } : null });
+    },
     from(table: string) {
       return {
         insert(rows: Row[]) {
@@ -40,7 +46,7 @@ function fakeDb(fail?: string) {
       };
     },
   };
-  return { db: db as unknown as SupabaseClient, saved };
+  return { db: db as unknown as SupabaseClient, saved, calls };
 }
 
 describe("filling a demo store", () => {
@@ -83,6 +89,46 @@ describe("filling a demo store", () => {
     for (const m of saved.inventory_moves) expect(items.has(m.item_id as string)).toBe(true);
   });
 
+  it("writes the sample bound book, tied to the saved orders, tickets and stock, and corrects one line", async () => {
+    const { db, saved, calls } = fakeDb();
+    expect(await fillDemoStore(db, STORE, OWNER)).toBeNull();
+    const lines = saved.book_entries;
+    expect(lines.length).toBeGreaterThan(40);
+    const ids = (table: string) => new Set(saved[table].map((r) => r.id));
+    const [transfers, tickets, items] = [ids("transfers"), ids("work_tickets"), ids("inventory_items")];
+    for (const l of lines) {
+      expect(l.store_id).toBe(STORE.id);
+      expect([l.transfer_id, l.ticket_id, l.item_id].filter(Boolean)).toHaveLength(1);
+      if (l.transfer_id) expect(transfers.has(l.transfer_id)).toBe(true);
+      if (l.item_id) expect(items.has(l.item_id)).toBe(true);
+      if (l.ticket_id) {
+        expect(tickets.has(l.ticket_id)).toBe(true);
+        const ticket = saved.work_tickets.find((k) => k.id === l.ticket_id)!;
+        expect(l.note).toBe(`Service ticket #${ticket.number}`);
+        expect(l.serial).toBe(ticket.serial);
+      }
+      // The database stamps who wrote each line; the plan's own keys stay out.
+      for (const k of ["entered_by", "transfer", "ticket", "item"]) expect(l).not.toHaveProperty(k);
+    }
+    expect(calls).toHaveLength(1);
+    const [fix] = calls;
+    expect(fix.fn).toBe("book_correct");
+    const misread = lines.find((l) => l.id === fix.args.p_entry)!;
+    expect(misread).toBeDefined();
+    expect((fix.args.p_changes as { serial: string }).serial).not.toBe(misread.serial);
+    expect(String(fix.args.p_reason).length).toBeGreaterThan(10);
+  });
+
+  it("leaves the book out when the database is older or the book is off", async () => {
+    for (const store of [{ ...STORE, book_enabled: false }, { ...STORE, book_enabled: undefined }]) {
+      const { db, saved, calls } = fakeDb();
+      expect(await fillDemoStore(db, store, OWNER)).toBeNull();
+      expect(saved.inventory_moves.length).toBeGreaterThan(0);
+      expect(saved.book_entries).toBeUndefined();
+      expect(calls).toEqual([]);
+    }
+  });
+
   it("refuses to fill a real store", async () => {
     const { db, saved } = fakeDb();
     expect(await fillDemoStore(db, { ...STORE, is_demo: false }, OWNER)).toMatch(/only goes in a demo store/);
@@ -96,5 +142,8 @@ describe("filling a demo store", () => {
     expect(saved.notices).toBeUndefined();
     expect(saved.inventory_items).toBeUndefined();
     expect(await fillDemoStore(fakeDb("inventory_moves").db, STORE, OWNER)).toBe("Couldn't add the sample stock history: permission denied");
+    expect(await fillDemoStore(fakeDb("book_entries").db, STORE, OWNER)).toBe("Couldn't add the sample bound book: permission denied");
+    expect(await fillDemoStore(fakeDb("book_correct").db, STORE, OWNER))
+      .toBe("Couldn't add the sample bound book correction: only an owner or manager can correct the bound book");
   });
 });

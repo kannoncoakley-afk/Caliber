@@ -47,8 +47,12 @@ export function ItemFields({ item, today, withQuantity }: { item?: InventoryItem
   );
 }
 
-export const NotBoundBook = () => (
+export const NotBoundBook = ({ bookOn = false, adding = false }: { bookOn?: boolean; adding?: boolean }) => (
   <p className="fine" style={{ marginLeft: 0 }}>
-    Caliber inventory is not your A&amp;D bound book. Keep recording every firearm you receive and dispose of in your bound book.
+    {bookOn && adding
+      ? "After you add a firearm, Caliber takes you to its line in the bound book, filled in from these details."
+      : bookOn
+      ? "Stock counts aren't the bound book. Each firearm also has its own line in the bound book: when one leaves stock, Caliber takes you to its line to record where it went."
+      : "Caliber inventory is not your A&D bound book. Keep recording every firearm you receive and dispose of in your bound book."}
   </p>
 );

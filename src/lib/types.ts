@@ -23,6 +23,13 @@ export interface Store {
   // Added by database update 0005; missing until it runs (see hasUpdate5).
   /** A demo store: sample data, never sends texts or emails. Set when the store is made. */
   is_demo?: boolean;
+  // Added by database update 0006; missing until it runs (see hasUpdate6).
+  /** Caliber is the store's A&D bound book (the owner turns it on in Settings). */
+  book_enabled?: boolean;
+  book_started_at?: string | null;
+  /** The store numbers its 4473s and files them in order, so a sale may cite the 4473 number. */
+  book_numbered_4473?: boolean;
+  license_number?: string | null;
 }
 
 /** Database update 0004 has run: two-step rules, inventory, tickets, pickup safety. */
@@ -30,6 +37,9 @@ export const hasUpdate4 = (s: Pick<Store, "require_mfa">) => typeof s.require_mf
 
 /** Database update 0005 has run: demo stores. */
 export const hasUpdate5 = (s: Pick<Store, "is_demo">) => typeof s.is_demo === "boolean";
+
+/** Database update 0006 has run: the bound book. */
+export const hasUpdate6 = (s: Pick<Store, "book_enabled">) => typeof s.book_enabled === "boolean";
 
 export interface Checklist {
   id_checked: boolean;
@@ -175,5 +185,53 @@ export interface AuditRow {
   actor: string | null;
   action: string;
   detail: Record<string, unknown>;
+  at: string;
+}
+
+// Bound book (A&D record) -------------------------------------------------------
+
+export type DisposedKind = "sale" | "licensee" | "return" | "lost_stolen" | "other";
+
+/** One line of the bound book: one firearm, received and (later) disposed of. Dates are YYYY-MM-DD. */
+export interface BookEntry {
+  id: string;
+  store_id: string;
+  number: number;
+  manufacturer: string;
+  importer: string | null;
+  model: string;
+  serial: string;
+  type: string;
+  caliber: string;
+  acquired_on: string;
+  acquired_from_name: string;
+  acquired_from_address: string | null;
+  acquired_from_license: string | null;
+  disposed_on: string | null;
+  disposed_kind: DisposedKind | null;
+  disposed_to_name: string | null;
+  disposed_to_address: string | null;
+  disposed_to_license: string | null;
+  disposed_4473: string | null;
+  transfer_id: string | null;
+  ticket_id: string | null;
+  item_id: string | null;
+  brought_forward: string | null;
+  note: string | null;
+  entered_at: string;
+  entered_by: string | null;
+  disposed_entered_at: string | null;
+  disposed_entered_by: string | null;
+}
+
+/** A correction to a bound book line: the values it replaced and the new ones. */
+export interface BookCorrection {
+  id: number;
+  store_id: string;
+  entry_id: string;
+  reason: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  actor: string | null;
   at: string;
 }

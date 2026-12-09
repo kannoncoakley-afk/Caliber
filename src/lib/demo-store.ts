@@ -5,12 +5,12 @@ import { renderNotice } from "@/lib/notify/templates";
 import { formatSlot } from "@/lib/slots";
 import { trackingLink } from "@/lib/transfers";
 import { ticketLink } from "@/lib/ticket-notices";
-import type { Store } from "@/lib/types";
+import { hasUpdate6, type Store } from "@/lib/types";
 
 /**
  * Fills a demo store with sample data (src/lib/demo.ts) as the signed-in owner, so the
  * store's own security rules apply. The database keeps sample dates only in demo stores
- * (update 0005). Returns what went wrong in plain words, or null.
+ * (updates 0005 and 0006). Returns what went wrong in plain words, or null.
  */
 export async function fillDemoStore(db: SupabaseClient, store: Store, ownerId: string): Promise<string | null> {
   if (!store.is_demo) return "Sample data only goes in a demo store.";
@@ -74,5 +74,24 @@ export async function fillDemoStore(db: SupabaseClient, store: Store, ownerId: s
     .sort((a, b) => a.at.localeCompare(b.at));
   const { error: e6 } = await db.from("inventory_moves").insert(moves);
   if (e6) return failed("stock history", e6);
+
+  // The bound book, unless the database is older or the owner turned the book off.
+  if (!hasUpdate6(store) || !store.book_enabled) return null;
+  const lines = plan.book.map(({ transfer, ticket, item, ...line }) => ({
+    ...line, store_id: s,
+    transfer_id: transfer ? transferBy.get(transfer)!.id : null,
+    ticket_id: ticket ? ticketBy.get(ticket)!.id : null,
+    item_id: item ? itemBy.get(item)! : null,
+    note: ticket ? `Service ticket #${ticketBy.get(ticket)!.number}` : line.note,
+  }));
+  const { data: written, error: e7 } = await db.from("book_entries").insert(lines).select("id, serial");
+  if (e7 || !written) return failed("bound book", e7);
+  const misread = plan.correction && (written as { id: string; serial: string }[]).find((l) => l.serial === plan.correction!.serial);
+  if (plan.correction && misread) {
+    const { error: e8 } = await db.rpc("book_correct", {
+      p_entry: misread.id, p_changes: { serial: plan.correction.to }, p_reason: plan.correction.reason,
+    });
+    if (e8) return failed("bound book correction", e8);
+  }
   return null;
 }

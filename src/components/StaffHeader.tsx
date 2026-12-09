@@ -5,7 +5,7 @@ import { InstallApp } from "@/components/InstallApp";
 import { signOut } from "@/app/login/actions";
 import { canManage, type StaffContext } from "@/lib/staff";
 
-export type NavKey = "desk" | "tickets" | "inventory" | "reports" | "activity" | "team" | "settings" | "security";
+export type NavKey = "desk" | "tickets" | "inventory" | "book" | "reports" | "activity" | "team" | "settings" | "security";
 
 /** Header for every staff page: main sections, store switcher, sign out, auto sign-out and the install offer. */
 export function StaffHeader({ ctx, current }: {
@@ -17,6 +17,7 @@ export function StaffHeader({ ctx, current }: {
     ["desk", "Desk", `/dashboard?store=${s}`],
     ["tickets", "Tickets", `/dashboard/tickets?store=${s}`],
     ["inventory", "Inventory", `/dashboard/inventory?store=${s}`],
+    ["book", "Bound book", `/dashboard/book?store=${s}`],
     ...(canManage(ctx.role) ? [
       ["reports", "Reports", `/dashboard/reports?store=${s}`],
       ["activity", "Activity", `/dashboard/activity?store=${s}`],

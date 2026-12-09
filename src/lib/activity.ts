@@ -9,12 +9,13 @@ import { NICS_LABEL } from "@/lib/safety";
 import { idleLabel } from "@/lib/security";
 import { STATUS_LABEL, type AuditRow } from "@/lib/types";
 
-export type ActivityCategory = "transfers" | "tickets" | "inventory" | "team" | "settings" | "signins";
+export type ActivityCategory = "transfers" | "tickets" | "inventory" | "book" | "team" | "settings" | "signins";
 
 export const ACTIVITY_FILTERS: Record<ActivityCategory, { label: string; prefixes: string[] }> = {
   transfers: { label: "Transfers", prefixes: ["transfer."] },
   tickets: { label: "Tickets", prefixes: ["ticket."] },
   inventory: { label: "Inventory", prefixes: ["item."] },
+  book: { label: "Bound book", prefixes: ["book."] },
   team: { label: "Team", prefixes: ["member.", "invite."] },
   settings: { label: "Settings", prefixes: ["store."] },
   signins: { label: "Sign-ins", prefixes: ["auth."] },
@@ -41,7 +42,10 @@ function storeChanges(changes: Record<string, unknown>): string[] {
     else if (k === "allow_default_proceed") out.push(v ? "delayed checks: release on the NICS transfer date" : "delayed checks: wait for a proceed");
     else if (k === "terms_version") out.push(`accepted Caliber's Terms (${text(v)})`);
     else if (k === "transfer_fee_cents") out.push(`transfer fee: ${cents(v)}`);
-    else if (k === "terms_accepted_at" || k === "terms_accepted_by") continue;
+    else if (k === "book_enabled") out.push(v ? "made Caliber the store's bound book" : "turned off the bound book (its lines are kept)");
+    else if (k === "book_numbered_4473") out.push(v ? "4473s are numbered and filed in order" : "4473s aren't numbered");
+    else if (k === "license_number") out.push(`license number: ${text(v) || "none"}`);
+    else if (k === "terms_accepted_at" || k === "terms_accepted_by" || k === "book_started_at") continue;
     else rest.push(STORE_FIELDS[k] ?? k.replace(/_/g, " "));
   }
   if (rest.length) out.push(`changed ${rest.join(", ")}`);
@@ -93,6 +97,27 @@ export function describeActivity(row: Pick<AuditRow, "action" | "detail">, trans
     }
     case "item.lost_stolen":
       return alert(`Lost or stolen: ${text(d.name)}${d.serial ? `, serial ${text(d.serial)}` : ""}`);
+    case "book.entered":
+      return ok(`Bound book line ${n}: received ${text(d.manufacturer)} ${text(d.model)}, serial ${text(d.serial)}, from ${text(d.from)}${d.brought_forward ? " (brought forward from the paper book)" : ""}`);
+    case "book.disposed": {
+      const kind = text(d.kind);
+      const what = kind === "sale" ? `sold to ${text(d.to)}` : kind === "licensee" ? `transferred to ${text(d.to)}`
+        : kind === "return" ? `returned to ${text(d.to)}` : kind === "lost_stolen" ? "lost or stolen" : `went to ${text(d.to)}`;
+      const line = `Bound book line ${n} (${text(d.manufacturer)} ${text(d.model)}, serial ${text(d.serial)}): ${what}`;
+      return kind === "lost_stolen" ? alert(line) : ok(line);
+    }
+    case "book.corrected": {
+      const fields = (Array.isArray(d.fields) ? d.fields : []).map(String)
+        .filter((f) => f !== "disposed_entered_at" && f !== "disposed_entered_by").map((f) => f.replace(/_/g, " "));
+      const line = d.disposition_removed ? `Removed the disposition of bound book line ${n}` : `Corrected bound book line ${n}: ${fields.join(", ")}`;
+      return { text: `${line} ("${text(d.reason)}")`, alert: !!d.serial_changed || !!d.disposition_removed };
+    }
+    case "book.linked": {
+      const to = d.to === "ticket" ? "service ticket" : d.to === "item" ? "an inventory item" : "transfer";
+      return ok(`Linked bound book line ${text(d.number)} (serial ${text(d.serial)}) to ${to}${d.target_number != null ? ` #${text(d.target_number)}` : ""}`);
+    }
+    case "book.downloaded":
+      return ok(`Downloaded a copy of the bound book (${text(d.rows)} lines)`);
     case "member.added":
       return ok(`Added ${text(d.email)} as ${text(d.role)}`);
     case "member.role_changed":

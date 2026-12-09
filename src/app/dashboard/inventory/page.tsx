@@ -62,7 +62,9 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
         <div className="row" style={{ justifyContent: "space-between", alignItems: "end" }}>
           <div>
             <h1>Inventory</h1>
-            <p className="muted">{store.name} · stock, prices and locations. Firearms still go in your A&amp;D bound book.</p>
+            <p className="muted">{store.name} · stock, prices and locations. {store.book_enabled
+              ? <>Each firearm also has its line in the <Link href={`/dashboard/book?store=${s}`}>bound book</Link>.</>
+              : "Firearms still go in your A&D bound book."}</p>
             <div className="row">
               <Link className="btn" href={`/dashboard/inventory/new?store=${s}`}>Add item</Link>
               <Link className="btn alt" href={`/dashboard/inventory/export?store=${s}`}>Export CSV</Link>

@@ -9,9 +9,11 @@ import { notify } from "@/lib/transfers";
 import { noticeOutcome } from "@/lib/notify/outcome";
 import { optIn, optOut, staffConsentText } from "@/lib/consent";
 import { TERMS_VERSION } from "@/lib/legal";
-import { isDateString, localDate } from "@/lib/dates";
+import { formatDay, isDateString, localDate } from "@/lib/dates";
 import { NICS_RESULTS, pickupCheck } from "@/lib/safety";
-import { hasUpdate4, type NicsResult, type Transfer } from "@/lib/types";
+import { hasUpdate4, hasUpdate6, type BookEntry, type NicsResult, type Store, type Transfer } from "@/lib/types";
+import { acquisitionDue, openWeekdays, readDisposition, type DispositionFields } from "@/lib/book";
+import { linesFor, recordDisposition } from "@/lib/book-data";
 
 const done = (storeId: string, msg: string): never => {
   revalidatePath("/dashboard");
@@ -25,7 +27,16 @@ async function load(storeId: string, id: string) {
   return { ...ctx, t: t as Transfer };
 }
 
-async function update(ctx: Awaited<ReturnType<typeof load>>, patch: Partial<Transfer>) {
+type Ctx = Awaited<ReturnType<typeof load>>;
+
+const bookOn = (store: Store) => hasUpdate6(store) && !!store.book_enabled;
+
+/** "Log it in the bound book by Thu, Dec 10." for a firearm that just arrived. */
+const bookDue = (store: Store) => bookOn(store)
+  ? ` Log it in the bound book by ${formatDay(acquisitionDue(localDate(store.timezone), openWeekdays(store.pickup_hours)))}.`
+  : "";
+
+async function update(ctx: Ctx, patch: Partial<Transfer>) {
   const { data, error } = await ctx.db.from("transfers").update(patch).eq("id", ctx.t.id).select("*").single<Transfer>();
   if (error || !data) done(ctx.store.id, error?.message ?? "Update failed.");
   return data as Transfer;
@@ -42,14 +53,14 @@ export async function checkIn(storeId: string, form: FormData) {
   if (!t) done(ctx.store.id, `No expected transfer matches ${code}. Check it in by hand from the list.`);
   const updated = await update({ ...ctx, t: t as Transfer }, { status: "arrived" });
   const sent = await notify(ctx.db, ctx.store, updated, "arrived");
-  done(ctx.store.id, `Order #${updated.number} checked in. ${noticeOutcome(updated.customer_name, sent)}`);
+  done(ctx.store.id, `Order #${updated.number} checked in. ${noticeOutcome(updated.customer_name, sent)}${bookDue(ctx.store)}`);
 }
 
 export async function markArrived(storeId: string, id: string) {
   const ctx = await load(storeId, id);
   const updated = await update(ctx, { status: "arrived" });
   const sent = await notify(ctx.db, ctx.store, updated, "arrived");
-  done(ctx.store.id, `Order #${updated.number} marked arrived. ${noticeOutcome(updated.customer_name, sent)}`);
+  done(ctx.store.id, `Order #${updated.number} marked arrived. ${noticeOutcome(updated.customer_name, sent)}${bookDue(ctx.store)}`);
 }
 
 export async function schedulePickup(storeId: string, id: string, form: FormData) {
@@ -75,6 +86,7 @@ export async function sendReminder(storeId: string, id: string) {
 export async function counter(storeId: string, id: string, form: FormData) {
   const ctx = await load(storeId, id);
   const n = ctx.t.number;
+  const today = localDate(ctx.store.timezone);
   const complete = form.get("intent") === "complete";
   const checklist = {
     id_checked: form.get("id_checked") === "on",
@@ -83,7 +95,6 @@ export async function counter(storeId: string, id: string, form: FormData) {
   };
   let nics: Partial<Transfer> = {};
   if (hasUpdate4(ctx.store)) {
-    const today = localDate(ctx.store.timezone);
     const result = String(form.get("nics_result") ?? "");
     const contacted = String(form.get("nics_contacted_on") ?? "");
     const transferDate = String(form.get("nics_transfer_date") ?? "");
@@ -104,9 +115,18 @@ export async function counter(storeId: string, id: string, form: FormData) {
   }
   if (complete) {
     if (!Object.values(checklist).every(Boolean)) done(ctx.store.id, `Order #${n}: check the ID, the Form 4473 and the background check before completing the pickup.`);
+    // Everything the bound book needs is checked before the order closes.
+    const book = await pickupForBook(ctx, form, today);
     const updated = await update(ctx, { ...nics, checklist, status: "done", fee_paid: true });
     await notify(ctx.db, ctx.store, updated, "completed");
-    done(ctx.store.id, `Order #${updated.number} picked up and closed.`);
+    let msg = `Order #${updated.number} picked up and closed.`;
+    for (const line of book?.lines ?? []) {
+      const out = await recordDisposition(ctx.db, ctx.store, line, book!.sale);
+      msg += "error" in out
+        ? ` The bound book was NOT updated for line ${line.number}: ${out.error} Record the sale from the bound book's to-do list.`
+        : ` Bound book: ${out.msg}`;
+    }
+    done(ctx.store.id, msg);
   }
   await update(ctx, { ...nics, checklist });
   done(ctx.store.id, nics.nics_result === "denied"
@@ -114,10 +134,42 @@ export async function counter(storeId: string, id: string, form: FormData) {
     : `Checklist saved for order #${n}.`);
 }
 
+/**
+ * With the bound book on, a pickup is also the firearm's disposition: the order's line(s)
+ * must be in the book, the serial checked against the firearm, and the buyer's details
+ * complete. Returns what to record once the order is closed, or nothing to record.
+ */
+async function pickupForBook(ctx: Ctx, form: FormData, today: string): Promise<{ lines: BookEntry[]; sale: DispositionFields } | null> {
+  if (!bookOn(ctx.store)) return null;
+  const n = ctx.t.number;
+  const lines = await linesFor(ctx.db, ctx.store.id, "transfer_id", [ctx.t.id]);
+  if (lines.length === 0) {
+    return done(ctx.store.id, `Order #${n} isn't in the bound book yet. Open the order, choose "Log in bound book", then complete the pickup.`);
+  }
+  const open = lines.filter((l) => !l.disposed_on);
+  if (open.length === 0) return null; // already recorded from the book
+  if (form.get("serial_match") !== "on") {
+    return done(ctx.store.id, `Order #${n}: check the serial number on the firearm against the bound book (${open.map((l) => l.serial).join(", ")}), then complete the pickup.`);
+  }
+  const sale = new FormData();
+  sale.set("kind", "sale");
+  sale.set("disposed_on", today);
+  sale.set("name", String(form.get("buyer_name") ?? ""));
+  sale.set("address", String(form.get("buyer_address") ?? ""));
+  sale.set("form4473", String(form.get("form4473") ?? ""));
+  const received = open.map((l) => l.acquired_on).sort().at(-1) ?? today;
+  const r = readDisposition(sale, today, received, !!ctx.store.book_numbered_4473);
+  if ("error" in r) return done(ctx.store.id, `Order #${n}: ${r.error}`);
+  return { lines: open, sale: r.data };
+}
+
 export async function cancelTransfer(storeId: string, id: string) {
   const ctx = await load(storeId, id);
   await update(ctx, { status: "cancelled" });
-  done(ctx.store.id, `Order #${ctx.t.number} cancelled.`);
+  const open = bookOn(ctx.store) ? (await linesFor(ctx.db, ctx.store.id, "transfer_id", [ctx.t.id])).filter((l) => !l.disposed_on) : [];
+  done(ctx.store.id, `Order #${ctx.t.number} cancelled.` + (open.length
+    ? ` Its firearm is still on hand in the bound book (line ${open.map((l) => l.number).join(", ")}). When it leaves, such as back to the seller, record where it went from the bound book.`
+    : ""));
 }
 
 export async function saveNotes(storeId: string, id: string, form: FormData) {

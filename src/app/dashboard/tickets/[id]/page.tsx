@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { staffContext } from "@/lib/staff";
-import { localDate } from "@/lib/dates";
+import { formatDay, localDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { formatUsPhone } from "@/lib/phone";
 import { canText } from "@/lib/consent";
@@ -10,7 +10,9 @@ import { RETURN_RULE, TICKET_CATEGORY_LABEL, TICKET_STATUS_LABEL, bookReminder, 
 import { manualTicketNotice, ticketLink } from "@/lib/ticket-notices";
 import { noticeStatusLabel } from "@/lib/notify/outcome";
 import { SendYourself } from "@/components/SendYourself";
-import { hasUpdate4, type InventoryItem, type TicketEvent, type WorkTicket } from "@/lib/types";
+import { hasUpdate4, hasUpdate6, type BookEntry, type InventoryItem, type TicketEvent, type WorkTicket } from "@/lib/types";
+import { linesFor } from "@/lib/book-data";
+import { DISPOSED_KIND_SHORT } from "@/lib/book";
 import { StaffHeader } from "@/components/StaffHeader";
 import { Update4Notice } from "@/components/Update4Notice";
 import { addTicketNote, cancelTicket, markLogged, remindTicket, returnTicket, saveTicketDetails, setTicketStatus, ticketTexts, addTicketPart } from "../actions";
@@ -36,12 +38,14 @@ export default async function TicketPage({ params, searchParams }: {
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { data: t } = await db.from("work_tickets").select("*").eq("id", id).eq("store_id", s).maybeSingle<WorkTicket>();
   if (!t) notFound();
-  const [{ data: ev }, { data: team }, { data: parts }, { data: notices }] = await Promise.all([
+  const bookOn = hasUpdate6(store) && !!store.book_enabled;
+  const [{ data: ev }, { data: team }, { data: parts }, { data: notices }, lines] = await Promise.all([
     db.from("ticket_events").select("*").eq("ticket_id", id).order("at", { ascending: true }).limit(500),
     db.rpc("store_team", { p_store: s }),
     db.from("inventory_items").select("id, name, quantity, kind").eq("store_id", s).eq("archived", false)
       .neq("kind", "firearm").gt("quantity", 0).order("name").limit(500),
     db.from("notices").select("channel, body, status, error, sent_at").eq("ticket_id", id).order("sent_at", { ascending: false }).limit(50),
+    bookOn ? linesFor(db, s, "ticket_id", [id]) : Promise.resolve([] as BookEntry[]),
   ]);
   const events = (ev ?? []) as TicketEvent[];
   const members = (team ?? []) as { user_id: string; email: string }[];
@@ -50,7 +54,12 @@ export default async function TicketPage({ params, searchParams }: {
   const today = localDate(tz);
   const when = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const closed = isClosed(t.status);
-  const book = bookReminder(t, today, tz);
+  const book = bookOn ? null : bookReminder(t, today, tz);
+  // With the electronic book on, the ticket shows its line, or asks for one.
+  const overnight = localDate(tz, new Date(t.received_at)) < (t.closed_at ? localDate(tz, new Date(t.closed_at)) : today);
+  const needsLine = bookOn && t.is_firearm && lines.length === 0 && overnight;
+  const openLines = lines.filter((l) => !l.disposed_on);
+  const logHref = `/dashboard/book/new?store=${s}&ticket=${t.id}`;
   const money = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2));
   const eventText = (e: TicketEvent) =>
     e.kind === "created" ? "Ticket opened"
@@ -83,6 +92,27 @@ export default async function TicketPage({ params, searchParams }: {
             <button className="alt" type="submit">It&apos;s logged in the book</button>
           </form>
         )}
+        {bookOn && t.is_firearm && (lines.length > 0 ? (
+          <section className="card">
+            <b>Bound book</b>
+            <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0" }}>
+              {lines.map((l) => (
+                <li key={l.id}>
+                  <Link href={`/dashboard/book/${l.id}?store=${s}`}>Line {l.number}</Link>: {l.manufacturer} {l.model}, serial <span className="serial">{l.serial}</span>
+                  <span className="muted"> · {l.disposed_on && l.disposed_kind ? `${DISPOSED_KIND_SHORT[l.disposed_kind]} ${formatDay(l.disposed_on)}` : "On hand"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (needsLine || !closed) && (
+          <section className={`card row ${needsLine ? "alert-card" : ""}`} style={{ justifyContent: "space-between" }}>
+            <span>{needsLine
+              ? closed ? "This firearm was kept overnight but never logged in the bound book. Log it, then record its return."
+                : "Held overnight: this firearm must be in the bound book."
+              : "If this firearm stays overnight, log it in the bound book."}</span>
+            <Link className={needsLine ? "btn" : "btn alt"} href={logHref}>Log in bound book</Link>
+          </section>
+        ))}
 
         <div className="two" style={{ alignItems: "start", marginTop: 16 }}>
           <section className="card stack">
@@ -124,11 +154,15 @@ export default async function TicketPage({ params, searchParams }: {
                       <span>Photo ID checked: this is the person who left it</span></label>
                   )}
                   {t.is_firearm && <p className="fine">{RETURN_RULE}</p>}
+                  {openLines.length > 0 && <p className="fine">Returning it writes the return in the bound book (line {openLines.map((l) => l.number).join(", ")}), to {openLines[0].acquired_from_name}.</p>}
                   <div className="two">
                     <div><label htmlFor="final-r">Final amount ($)</label><input id="final-r" name="final" inputMode="decimal" defaultValue={money(t.final_cents ?? t.estimate_cents)} /></div>
                     <label className="check" style={{ alignSelf: "end" }}><input type="checkbox" name="paid" defaultChecked={t.paid} />Paid</label>
                   </div>
-                  <div><button type="submit">Return to customer and close</button></div>
+                  {needsLine ? (
+                    <p className="row" style={{ margin: 0 }}><span className="err">Log it in the bound book before it goes back.</span>
+                      <Link className="btn" href={logHref}>Log in bound book</Link></p>
+                  ) : <div><button type="submit">Return to customer and close</button></div>}
                 </form>
                 <form action={cancelTicket.bind(null, s, t.id)}><button className="alt" type="submit">Cancel ticket (opened by mistake)</button></form>
               </>
@@ -198,7 +232,7 @@ export default async function TicketPage({ params, searchParams }: {
             <div><label htmlFor="serial">Serial number</label><input id="serial" name="serial" maxLength={60} defaultValue={t.serial ?? ""} style={{ maxWidth: 320 }} /></div>
             <div className="row">
               <label className="check"><input type="checkbox" name="is_firearm" defaultChecked={t.is_firearm} />It&apos;s a firearm</label>
-              <label className="check"><input type="checkbox" name="logged_in_book" defaultChecked={t.logged_in_book} />Logged in the A&amp;D bound book</label>
+              {!bookOn && <label className="check"><input type="checkbox" name="logged_in_book" defaultChecked={t.logged_in_book} />Logged in the A&amp;D bound book</label>}
               <label className="check"><input type="checkbox" name="paid" defaultChecked={t.paid} />Paid</label>
             </div>
             <div><button type="submit">Save details</button></div>

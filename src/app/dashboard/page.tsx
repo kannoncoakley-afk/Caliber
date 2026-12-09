@@ -4,11 +4,11 @@ import { canManage, staffContext } from "@/lib/staff";
 import { formatUsPhone } from "@/lib/phone";
 import { formatSlot, upcomingSlots } from "@/lib/slots";
 import { ageLabel, manualNotice, needsAttention, trackingLink } from "@/lib/transfers";
-import { STATUS_LABEL, hasUpdate4, type Transfer } from "@/lib/types";
+import { STATUS_LABEL, hasUpdate4, hasUpdate6, type BookEntry, type Transfer } from "@/lib/types";
 import { acceptTerms, cancelTransfer, checkIn, counter, markArrived, saveNotes, schedulePickup, sendReminder, textsOff, textsOn } from "./actions";
 import { canText } from "@/lib/consent";
 import { TERMS_VERSION } from "@/lib/legal";
-import { localDate } from "@/lib/dates";
+import { formatDay, localDate } from "@/lib/dates";
 import { NICS_LABEL, NICS_RESULTS, idCheckLabel, pickupCheck } from "@/lib/safety";
 import { StaffHeader } from "@/components/StaffHeader";
 import { CopyLink } from "@/components/CopyLink";
@@ -18,6 +18,8 @@ import { CustomerPagesWarning } from "@/components/CustomerPagesWarning";
 import { SendYourself } from "@/components/SendYourself";
 import { emailIsConnected, smsIsConnected } from "@/lib/notify";
 import { connectionNote, noticeStatusLabel } from "@/lib/notify/outcome";
+import { linesFor, loadBookTodos } from "@/lib/book-data";
+import { DISPOSED_KIND_SHORT } from "@/lib/book";
 
 export const metadata: Metadata = { title: "Transfer desk" };
 export const dynamic = "force-dynamic";
@@ -39,6 +41,8 @@ export default async function Dashboard({ searchParams }: {
   const { db, store, role } = ctx;
   const v4 = hasUpdate4(store);
   const customerCheck = customerPagesProblem(store.slug); // runs while the desk loads its own data
+  const bookOn = hasUpdate6(store) && !!store.book_enabled;
+  const todoCheck = bookOn ? loadBookTodos(db, store) : Promise.resolve([]);
   const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
   const { data } = await db.from("transfers").select("*").eq("store_id", store.id)
     .or(`status.in.(expected,arrived,scheduled),updated_at.gte.${since}`).order("booked_at", { ascending: false }).limit(500);
@@ -48,7 +52,13 @@ export default async function Dashboard({ searchParams }: {
     ? await db.from("notices").select("transfer_id, channel, body, status, error, sent_at").eq("store_id", store.id)
         .in("transfer_id", all.map((t) => t.id)).order("sent_at", { ascending: false }).limit(2000)
     : { data: [] as Notice[] };
-  const customerProblem = await customerCheck;
+  const [customerProblem, todos, bookLines] = await Promise.all([
+    customerCheck, todoCheck,
+    bookOn ? linesFor(db, store.id, "transfer_id", all.filter((t) => t.status !== "expected").map((t) => t.id)) : Promise.resolve([] as BookEntry[]),
+  ]);
+  const linesOf = (id: string) => bookLines.filter((l) => l.transfer_id === id);
+  const todoFor = (t: Transfer) => todos.find((x) => x.key === `t-${t.id}`);
+  const overdueTodos = todos.filter((x) => x.overdue).length;
   // A demo store never sends, and its banner says so, so the connection note would only confuse.
   const sendingNote = store.is_demo ? null : connectionNote(smsIsConnected(), emailIsConnected());
   const noticesFor = (id: string) => ((noticeRows ?? []) as Notice[]).filter((n) => n.transfer_id === id);
@@ -88,6 +98,13 @@ export default async function Dashboard({ searchParams }: {
         {customerProblem && <CustomerPagesWarning problem={customerProblem} canFix={canManage(role)} />}
         {sendingNote && <p className="panel note" role="note">{sendingNote}</p>}
         {sp.msg && <p className="panel" role="status">{sp.msg}</p>}
+        {todos.length > 0 && (
+          <p className={overdueTodos ? "panel alert" : "panel note"} role="note">
+            <b>Bound book:</b> {todos.length} firearm{todos.length === 1 ? " needs" : "s need"} writing in the book
+            {overdueTodos ? <span className="err"> ({overdueTodos} overdue)</span> : null}.{" "}
+            <Link href={`/dashboard/book?store=${s}`}>Open the to-do list</Link>
+          </p>
+        )}
         {role === "owner" && store.terms_version !== TERMS_VERSION && (
           <form action={acceptTerms.bind(null, s)} className="card stack">
             <b>Please accept Caliber&apos;s Terms for {store.name}</b>
@@ -121,11 +138,15 @@ export default async function Dashboard({ searchParams }: {
             const age = ageLabel(t);
             const denied = t.nics_result === "denied" && !["done", "cancelled"].includes(t.status);
             const check = pickupCheck(t, { allowDefaultProceed: !!store.allow_default_proceed, today });
+            const lines = bookOn ? linesOf(t.id) : [];
+            const openLines = lines.filter((l) => !l.disposed_on);
+            const needsLine = bookOn && lines.length === 0;
             return (
               <details key={t.id} className="card">
                 <summary className="row">
                   <span className={`pill ${late ? "late" : t.status}`}>{late ? "Needs attention" : STATUS_LABEL[t.status]}</span>
                   {denied && <span className="pill late">Do not transfer</span>}
+                  {bookOn && todoFor(t) && <span className={`pill${todoFor(t)!.overdue ? " late" : ""}`}>{todoFor(t)!.overdue ? "Book entry overdue" : "Not in book yet"}</span>}
                   <b>#{t.number} {t.customer_name}</b>
                   <span>{t.item_description}</span>
                   <span className="muted">{age}{t.pickup_at && t.status === "scheduled" ? ` · ${formatSlot(t.pickup_at, tz)}` : ""}</span>
@@ -167,6 +188,28 @@ export default async function Dashboard({ searchParams }: {
                     )}
                   </div>
                   <div>
+                    {bookOn && (lines.length > 0 || todoFor(t) || t.status === "arrived" || t.status === "scheduled") && (
+                      <div className="book-status">
+                        <h3 style={{ fontSize: 15, margin: "0 0 6px" }}>Bound book</h3>
+                        {lines.length === 0 ? (
+                          <p className="row" style={{ margin: "0 0 12px" }}>
+                            <span className={todoFor(t)?.overdue ? "err" : "muted"}>
+                              Not in the book yet{todoFor(t)?.due ? `. ${todoFor(t)!.overdue ? "Was due" : "Due"} ${formatDay(todoFor(t)!.due!)}` : ""}.
+                            </span>
+                            <Link className="btn small" href={`/dashboard/book/new?store=${s}&transfer=${t.id}`}>Log in bound book</Link>
+                          </p>
+                        ) : (
+                          <ul style={{ listStyle: "none", padding: 0, margin: "0 0 12px" }}>
+                            {lines.map((l) => (
+                              <li key={l.id}>
+                                <Link href={`/dashboard/book/${l.id}?store=${s}`}>Line {l.number}</Link>: {l.manufacturer} {l.model}, serial <span className="serial">{l.serial}</span>
+                                <span className="muted"> · {l.disposed_on && l.disposed_kind ? `${DISPOSED_KIND_SHORT[l.disposed_kind]} ${formatDay(l.disposed_on)}` : "On hand"}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
                     {t.status === "expected" && (
                       <form action={markArrived.bind(null, s, t.id)}><button type="submit">Mark arrived and notify</button></form>
                     )}
@@ -195,9 +238,35 @@ export default async function Dashboard({ searchParams }: {
                                 <input id={`nt-${t.id}`} type="date" name="nics_transfer_date" defaultValue={t.nics_transfer_date ?? ""} style={{ maxWidth: 220 }} /></div>
                               <p className={`check-status ${check.tone}`} role="status">{check.message}</p>
                             </fieldset>
+                            {bookOn && openLines.length > 0 && (
+                              <fieldset className="nics">
+                                <legend>Bound book</legend>
+                                <label className="check"><input type="checkbox" name="serial_match" required />
+                                  <span>The serial number on the firearm matches the book: {openLines.map((l, i) => (
+                                    <span key={l.id}>{i ? ", " : ""}<span className="serial">{l.serial}</span> (line {l.number})</span>
+                                  ))}</span></label>
+                                <div><label htmlFor={`bn-${t.id}`}>Buyer&apos;s name, as on the 4473</label>
+                                  <input id={`bn-${t.id}`} name="buyer_name" required maxLength={160} defaultValue={t.customer_name} autoComplete="off" /></div>
+                                {store.book_numbered_4473 && (
+                                  <div><label htmlFor={`bf-${t.id}`}>4473 number</label>
+                                    <input id={`bf-${t.id}`} name="form4473" required maxLength={40} autoComplete="off" style={{ maxWidth: 220 }} /></div>
+                                )}
+                                <div><label htmlFor={`ba-${t.id}`}>Buyer&apos;s address{store.book_numbered_4473 ? " (optional with a 4473 number)" : ""}</label>
+                                  <textarea id={`ba-${t.id}`} name="buyer_address" rows={2} maxLength={300} required={!store.book_numbered_4473}
+                                    placeholder="Street, town, state" autoComplete="off" /></div>
+                                <p className="muted" style={{ margin: 0 }}>Completing the pickup writes the sale in the bound book.</p>
+                              </fieldset>
+                            )}
+                            {bookOn && lines.length > 0 && openLines.length === 0 && (
+                              <p className="muted" style={{ margin: 0 }}>The bound book already shows where this firearm went.</p>
+                            )}
+                            {needsLine && !denied && (
+                              <p className="err" style={{ margin: 0 }}>Log this firearm in the bound book before the pickup.</p>
+                            )}
                             <div className="row">
-                              {!denied && <button type="submit" name="intent" value="complete">Complete pickup</button>}
-                              <button className="alt" type="submit" name="intent" value="save">Save</button>
+                              {!denied && !needsLine && <button type="submit" name="intent" value="complete">Complete pickup</button>}
+                              {!denied && needsLine && <Link className="btn" href={`/dashboard/book/new?store=${s}&transfer=${t.id}`}>Log in bound book</Link>}
+                              <button className="alt" type="submit" name="intent" value="save" formNoValidate>Save</button>
                             </div>
                           </form>
                         ) : (
