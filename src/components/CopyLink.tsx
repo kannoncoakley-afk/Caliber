@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 
 /**
  * A link to send to someone, with a button that copies it. The address is shown in full and
- * opens in a new tab, unless showUrl is false. If the browser won't allow copying, the link
- * appears in a box, ready for Ctrl+C or Cmd+C.
+ * opens in a new tab, unless showUrl is false. Give `text` to copy a whole message (with the
+ * link in it) instead of the bare link. If the browser won't allow copying, the text appears
+ * in a box, ready for Ctrl+C or Cmd+C.
  */
-export function CopyLink({ url, label, button = "Copy link", showUrl = true, compact = true }: {
+export function CopyLink({ url, text, label, button = "Copy link", showUrl = true, compact = true }: {
   url: string;
+  text?: string;
   label?: string;
   button?: string;
   showUrl?: boolean;
@@ -19,10 +21,11 @@ export function CopyLink({ url, label, button = "Copy link", showUrl = true, com
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   async function copy() {
+    const value = text ?? url;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(value);
     } catch {
-      window.prompt("Copy this link with Ctrl+C (Cmd+C on a Mac), then press Enter:", url);
+      window.prompt(`Copy this ${text ? "message" : "link"} with Ctrl+C (Cmd+C on a Mac), then press Enter:`, value);
       return;
     }
     setCopied(true);
@@ -35,7 +38,7 @@ export function CopyLink({ url, label, button = "Copy link", showUrl = true, com
       {label && <span>{label}</span>}
       {showUrl && <a href={url} target="_blank" rel="noopener noreferrer">{url.replace(/^https?:\/\//, "")}</a>}
       <button type="button" className={compact ? "alt small" : "alt"} onClick={copy}>{copied ? "Copied" : button}</button>
-      <span className="sr-only" role="status">{copied ? "Link copied" : ""}</span>
+      <span className="sr-only" role="status">{copied ? (text ? "Message copied" : "Link copied") : ""}</span>
     </span>
   );
 }

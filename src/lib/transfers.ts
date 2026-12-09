@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deliver } from "@/lib/notify";
+import { deliver, type Delivery } from "@/lib/notify";
 import { canText } from "@/lib/consent";
 import { renderNotice, type NoticeTemplate } from "@/lib/notify/templates";
 import { formatSlot } from "@/lib/slots";
@@ -9,33 +9,51 @@ import type { Store, Transfer } from "@/lib/types";
 
 export const trackingLink = (t: Pick<Transfer, "public_token">) => `${env.siteUrl()}/t/${t.public_token}`;
 
-/**
- * Sends a customer notice and records each delivery attempt in the notices table.
- * Texts go only to customers who opted in; email goes whenever one is on file.
- * Returns how many channels were tried (0 means the store has to call the customer).
- */
-export async function notify(db: SupabaseClient, store: Store, t: Transfer, template: NoticeTemplate): Promise<number> {
-  const body = renderNotice(template, {
+type NoticeStore = Pick<Store, "notice_name" | "timezone" | "free_storage_days">;
+
+function noticeText(store: NoticeStore, t: Transfer, template: NoticeTemplate): string {
+  return renderNotice(template, {
     storeName: store.notice_name,
     number: t.number,
     link: trackingLink(t),
     when: t.pickup_at ? formatSlot(t.pickup_at, store.timezone) : undefined,
     freeDays: store.free_storage_days,
   });
+}
+
+const MANUAL: Partial<Record<Transfer["status"], NoticeTemplate>> = { expected: "booked", arrived: "arrived", scheduled: "scheduled" };
+
+/**
+ * The update Caliber would send for this order right now, word for word, for staff to send
+ * themselves (Copy message). Null once the order is closed.
+ */
+export function manualNotice(store: NoticeStore, t: Transfer): string | null {
+  const template = MANUAL[t.status];
+  return template ? noticeText(store, t, template) : null;
+}
+
+/**
+ * Sends a customer notice and records each attempt in the notices table: sent, failed, or
+ * skipped when that channel isn't connected yet. Texts go only to customers who opted in;
+ * email goes whenever one is on file. Returns the attempts (none means the store has to
+ * call the customer); noticeOutcome turns them into the message for staff.
+ */
+export async function notify(db: SupabaseClient, store: Store, t: Transfer, template: NoticeTemplate): Promise<Delivery[]> {
+  const body = noticeText(store, t, template);
   const results = await deliver({
     phone: canText(t) ? t.customer_phone : null,
     email: t.customer_email,
     subject: `${store.notice_name}: order #${t.number}`,
     body,
   });
-  if (results.length === 0) return 0;
+  if (results.length === 0) return results;
   await db.from("notices").insert(
     results.map((r) => ({
       store_id: store.id, transfer_id: t.id, channel: r.channel, template, body,
-      status: r.ok ? "sent" : "failed", error: r.error ?? null,
+      status: r.ok ? "sent" : r.skipped ? "skipped" : "failed", error: r.error ?? null,
     })),
   );
-  return results.length;
+  return results;
 }
 
 /** Days since a timestamp, in whole days. */

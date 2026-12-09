@@ -4,6 +4,7 @@ import { z } from "zod";
 import { staffContext } from "@/lib/staff";
 import { normalizeUsPhone } from "@/lib/phone";
 import { notify } from "@/lib/transfers";
+import { noticeOutcome } from "@/lib/notify/outcome";
 import { optIn, staffConsentText } from "@/lib/consent";
 import type { Transfer } from "@/lib/types";
 import { StaffHeader } from "@/components/StaffHeader";
@@ -41,9 +42,9 @@ async function create(storeId: string, form: FormData) {
     ...(d.sms_ok === "on" ? optIn("staff", staffConsentText(store.notice_name)) : {}),
   }).select("*").single<Transfer>();
   if (error || !t) redirect(`/dashboard/new?store=${store.id}&error=${encodeURIComponent("Could not save. Check each field.")}`);
-  const sent = d.notify === "on" ? await notify(db, store, t!, here ? "arrived" : "booked") : -1;
-  const msg = sent === 0
-    ? `Order #${t!.number} added. ${t!.customer_name} has no text opt-in or email, so give them a call.`
+  const sent = d.notify === "on" ? await notify(db, store, t!, here ? "arrived" : "booked") : null;
+  const msg = sent
+    ? `Order #${t!.number} added. ${noticeOutcome(t!.customer_name, sent)}`
     : `Order #${t!.number} added for ${t!.customer_name}.`;
   redirect(`/dashboard?store=${store.id}&msg=${encodeURIComponent(msg)}`);
 }

@@ -9,6 +9,7 @@ import { parseCents } from "@/lib/money";
 import { isDateString, localDate } from "@/lib/dates";
 import { optIn, optOut, staffConsentText } from "@/lib/consent";
 import { notifyTicket } from "@/lib/ticket-notices";
+import { noticeOutcome } from "@/lib/notify/outcome";
 import { TICKET_CATEGORIES, TICKET_STATUS_LABEL, isClosed, nextStatuses } from "@/lib/tickets";
 import { hasUpdate4, type TicketCategory, type TicketStatus, type WorkTicket } from "@/lib/types";
 
@@ -71,10 +72,12 @@ export async function createTicket(storeId: string, form: FormData) {
     ...(form.get("sms_ok") === "on" ? optIn("staff", staffConsentText(store.notice_name)) : {}),
   }).select("*").single<WorkTicket>();
   if (error || !t) go(back, error?.message.includes("someone on your team") ? "Assign the ticket to someone on your team." : "Could not save. Check each field.", "error");
-  const sent = form.get("notify") === "on" ? await notifyTicket(db, store, t!, "ticket_received") : -1;
-  go(`/dashboard/tickets/${t!.id}?store=${store.id}`, sent === 0
-    ? `Ticket #${t!.number} opened. ${t!.customer_name} has no text opt-in or email, so call them when it's ready.`
-    : `Ticket #${t!.number} opened.${isFirearm && !t!.logged_in_book ? " If the firearm stays overnight, log it in your A&D bound book." : ""}`);
+  const sent = form.get("notify") === "on" ? await notifyTicket(db, store, t!, "ticket_received") : null;
+  const reached = !sent ? "" : sent.length === 0
+    ? ` ${t!.customer_name} has no text opt-in or email, so call them when it's ready.`
+    : ` ${noticeOutcome(t!.customer_name, sent)}`;
+  go(`/dashboard/tickets/${t!.id}?store=${store.id}`,
+    `Ticket #${t!.number} opened.${reached}${isFirearm && !t!.logged_in_book ? " If the firearm stays overnight, log it in your A&D bound book." : ""}`);
 }
 
 export async function setTicketStatus(storeId: string, id: string, status: TicketStatus) {
@@ -83,7 +86,7 @@ export async function setTicketStatus(storeId: string, id: string, status: Ticke
   const t = await save(ctx, { status });
   if (status === "ready") {
     const sent = await notifyTicket(ctx.db, ctx.store, t, "ticket_ready");
-    go(ctx.page, sent ? `Ticket #${t.number} is ready. ${t.customer_name} was notified.` : `Ticket #${t.number} is ready. No text opt-in or email: call ${t.customer_name}.`);
+    go(ctx.page, `Ticket #${t.number} is ready. ${noticeOutcome(t.customer_name, sent)}`);
   }
   go(ctx.page, `Ticket #${t.number}: ${TICKET_STATUS_LABEL[status]}.`);
 }
@@ -161,7 +164,7 @@ export async function remindTicket(storeId: string, id: string) {
   const ctx = await loadTicket(storeId, id);
   if (ctx.t.status !== "ready") go(ctx.page, "Reminders are for tickets that are ready for pickup.", "error");
   const sent = await notifyTicket(ctx.db, ctx.store, ctx.t, "ticket_reminder");
-  go(ctx.page, sent ? "Reminder sent." : `No text opt-in or email: call ${ctx.t.customer_name}.`);
+  go(ctx.page, `Reminder for ticket #${ctx.t.number}. ${noticeOutcome(ctx.t.customer_name, sent)}`);
 }
 
 /** The customer told staff they want texts, or asked to stop them. */

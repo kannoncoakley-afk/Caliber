@@ -6,6 +6,7 @@ import { staffContext } from "@/lib/staff";
 import { normalizeTracking } from "@/lib/phone";
 import { isOfferedSlot } from "@/lib/slots";
 import { notify } from "@/lib/transfers";
+import { noticeOutcome } from "@/lib/notify/outcome";
 import { optIn, optOut, staffConsentText } from "@/lib/consent";
 import { TERMS_VERSION } from "@/lib/legal";
 import { isDateString, localDate } from "@/lib/dates";
@@ -40,15 +41,15 @@ export async function checkIn(storeId: string, form: FormData) {
     (x.tracking && code.length >= 8 && normalizeTracking(x.tracking).endsWith(code)));
   if (!t) done(ctx.store.id, `No expected transfer matches ${code}. Check it in by hand from the list.`);
   const updated = await update({ ...ctx, t: t as Transfer }, { status: "arrived" });
-  await notify(ctx.db, ctx.store, updated, "arrived");
-  done(ctx.store.id, `Order #${updated.number} checked in. ${updated.customer_name} was notified.`);
+  const sent = await notify(ctx.db, ctx.store, updated, "arrived");
+  done(ctx.store.id, `Order #${updated.number} checked in. ${noticeOutcome(updated.customer_name, sent)}`);
 }
 
 export async function markArrived(storeId: string, id: string) {
   const ctx = await load(storeId, id);
   const updated = await update(ctx, { status: "arrived" });
-  await notify(ctx.db, ctx.store, updated, "arrived");
-  done(ctx.store.id, `Order #${updated.number} marked arrived. Customer notified.`);
+  const sent = await notify(ctx.db, ctx.store, updated, "arrived");
+  done(ctx.store.id, `Order #${updated.number} marked arrived. ${noticeOutcome(updated.customer_name, sent)}`);
 }
 
 export async function schedulePickup(storeId: string, id: string, form: FormData) {
@@ -56,14 +57,14 @@ export async function schedulePickup(storeId: string, id: string, form: FormData
   const slot = String(form.get("slot") ?? "");
   if (!isOfferedSlot(slot, ctx.store.pickup_hours, ctx.store.timezone)) done(ctx.store.id, "Pick one of the offered times.");
   const updated = await update(ctx, { status: "scheduled", pickup_at: slot });
-  await notify(ctx.db, ctx.store, updated, "scheduled");
-  done(ctx.store.id, `Pickup booked for order #${updated.number}.`);
+  const sent = await notify(ctx.db, ctx.store, updated, "scheduled");
+  done(ctx.store.id, `Pickup booked for order #${updated.number}. ${noticeOutcome(updated.customer_name, sent)}`);
 }
 
 export async function sendReminder(storeId: string, id: string) {
   const ctx = await load(storeId, id);
-  await notify(ctx.db, ctx.store, ctx.t, "reminder");
-  done(ctx.store.id, `Reminder sent for order #${ctx.t.number}.`);
+  const sent = await notify(ctx.db, ctx.store, ctx.t, "reminder");
+  done(ctx.store.id, `Reminder for order #${ctx.t.number}. ${noticeOutcome(ctx.t.customer_name, sent)}`);
 }
 
 /**

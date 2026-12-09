@@ -1,12 +1,19 @@
 import "server-only";
+import type { Delivery } from "./outcome";
 
-export interface SendResult { ok: boolean; error?: string }
+export type { Delivery } from "./outcome";
+
+/** `skipped`: the service isn't connected, so the message only went to the server log. */
+export interface SendResult { ok: boolean; skipped?: boolean; error?: string }
+
+/** False until a texting service is connected: with the default "console" setting, texts only go to the server log. */
+export const smsIsConnected = () => (process.env.NOTIFY_SMS_PROVIDER ?? "console") !== "console";
 
 async function sendSms(to: string, body: string): Promise<SendResult> {
   const provider = process.env.NOTIFY_SMS_PROVIDER ?? "console";
   if (provider === "console") {
-    console.info(`[sms to ${to}] ${body}`);
-    return { ok: true };
+    console.info(`[sms to ${to}, not sent: texts aren't connected] ${body}`);
+    return { ok: false, skipped: true, error: "Texts aren't connected yet" };
   }
   if (provider === "webhook") {
     const url = process.env.SMS_WEBHOOK_URL;
@@ -27,8 +34,8 @@ export const emailIsConnected = () => (process.env.NOTIFY_EMAIL_PROVIDER ?? "con
 export async function sendEmail(to: string, subject: string, body: string): Promise<SendResult> {
   const provider = process.env.NOTIFY_EMAIL_PROVIDER ?? "console";
   if (provider === "console") {
-    console.info(`[email to ${to}] ${subject}\n${body}`);
-    return { ok: true };
+    console.info(`[email to ${to}, not sent: email isn't connected] ${subject}\n${body}`);
+    return { ok: false, skipped: true, error: "Email isn't connected yet" };
   }
   if (provider === "postmark") {
     const res = await fetch("https://api.postmarkapp.com/email", {
@@ -44,11 +51,10 @@ export async function sendEmail(to: string, subject: string, body: string): Prom
   return { ok: false, error: `Unknown email provider ${provider}` };
 }
 
-export interface Delivery { channel: "sms" | "email"; ok: boolean; error?: string }
-
 /**
  * Sends a notice by text when `phone` is given (only for customers who opted in to texts)
- * and by email when an email is on file. Never throws.
+ * and by email when an email is on file. A channel that isn't connected comes back as
+ * skipped, never as sent. Never throws.
  */
 export async function deliver(opts: { phone: string | null; email: string | null; subject: string; body: string }): Promise<Delivery[]> {
   const out: Delivery[] = [];

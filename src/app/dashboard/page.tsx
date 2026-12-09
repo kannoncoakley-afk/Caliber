@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { canManage, staffContext } from "@/lib/staff";
 import { formatUsPhone } from "@/lib/phone";
 import { formatSlot, upcomingSlots } from "@/lib/slots";
-import { ageLabel, needsAttention } from "@/lib/transfers";
+import { ageLabel, manualNotice, needsAttention, trackingLink } from "@/lib/transfers";
 import { STATUS_LABEL, hasUpdate4, type Transfer } from "@/lib/types";
 import { acceptTerms, cancelTransfer, checkIn, counter, markArrived, saveNotes, schedulePickup, sendReminder, textsOff, textsOn } from "./actions";
 import { canText } from "@/lib/consent";
@@ -15,6 +15,9 @@ import { CopyLink } from "@/components/CopyLink";
 import { bookingLink } from "@/lib/links";
 import { customerPagesProblem } from "@/lib/customer-pages";
 import { CustomerPagesWarning } from "@/components/CustomerPagesWarning";
+import { SendYourself } from "@/components/SendYourself";
+import { emailIsConnected, smsIsConnected } from "@/lib/notify";
+import { connectionNote, noticeStatusLabel } from "@/lib/notify/outcome";
 
 export const metadata: Metadata = { title: "Transfer desk" };
 export const dynamic = "force-dynamic";
@@ -46,6 +49,7 @@ export default async function Dashboard({ searchParams }: {
         .in("transfer_id", all.map((t) => t.id)).order("sent_at", { ascending: false }).limit(2000)
     : { data: [] as Notice[] };
   const customerProblem = await customerCheck;
+  const sendingNote = connectionNote(smsIsConnected(), emailIsConnected());
   const noticesFor = (id: string) => ((noticeRows ?? []) as Notice[]).filter((n) => n.transfer_id === id);
   const stamp = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: store.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const f: FilterKey = sp.f && sp.f in FILTERS ? (sp.f as FilterKey) : "open";
@@ -81,6 +85,7 @@ export default async function Dashboard({ searchParams }: {
           </form>
         </div>
         {customerProblem && <CustomerPagesWarning problem={customerProblem} canFix={canManage(role)} />}
+        {sendingNote && <p className="panel note" role="note">{sendingNote}</p>}
         {sp.msg && <p className="panel" role="status">{sp.msg}</p>}
         {role === "owner" && store.terms_version !== TERMS_VERSION && (
           <form action={acceptTerms.bind(null, s)} className="card stack">
@@ -139,18 +144,22 @@ export default async function Dashboard({ searchParams }: {
                         </form>
                       )}
                     </div>
+                    {!["done", "cancelled"].includes(t.status) && (
+                      <SendYourself label="Customer's order page" link={trackingLink(t)} message={manualNotice(store, t)}
+                        phone={t.customer_phone} textsOk={canText(t)} />
+                    )}
                     <form action={saveNotes.bind(null, s, t.id)} className="stack" style={{ marginTop: 12 }}>
                       <div><label htmlFor={`notes-${t.id}`}>Notes</label>
                         <textarea id={`notes-${t.id}`} name="notes" rows={2} maxLength={2000} defaultValue={t.notes ?? ""} placeholder="Box damage, customer requests, anything staff should know" /></div>
                       <div><button className="alt" type="submit">Save notes</button></div>
                     </form>
-                    <h3 style={{ fontSize: 15, marginTop: 16 }}>Messages sent</h3>
+                    <h3 style={{ fontSize: 15, marginTop: 16 }}>Messages</h3>
                     {noticesFor(t.id).length === 0 ? <p className="muted">None yet.</p> : (
                       <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                         {noticesFor(t.id).map((n, i) => (
                           <li key={i} className="muted" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
                             <b style={{ color: "var(--ink)" }}>{stamp(n.sent_at)} · {n.channel === "sms" ? "Text" : "Email"}</b>
-                            {n.status !== "sent" && <span className="err"> · not delivered</span>}<br />{n.body}
+                            {n.status !== "sent" && <span className="err"> · {noticeStatusLabel(n)}</span>}<br />{n.body}
                           </li>
                         ))}
                       </ul>

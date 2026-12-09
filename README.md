@@ -22,6 +22,8 @@ a full activity log.
 | Walk-in transfers entered by staff | `src/app/dashboard/new` |
 | Team: invite staff by email or a copied link, roles, remove people | `src/app/dashboard/team`, `src/app/invite/[token]` |
 | Copy buttons for the customer booking link (on the desk) and staff invite links | `src/components/CopyLink.tsx`, `src/lib/links.ts` |
+| Sending an update by hand: on each open order and service ticket, Copy link, Copy message (the same words Caliber would send) and, on a phone, Text from this phone | `src/components/SendYourself.tsx`, `src/lib/transfers.ts`, `src/lib/ticket-notices.ts` |
+| Honest notice results: while texts or email aren't connected, the desk says so, nothing is recorded as sent, and staff are told who wasn't notified | `src/lib/notify/outcome.ts` |
 | Desk check that customers can open their pages, with the cause and the fix when they can't | `src/lib/customer-pages.ts`, `src/lib/supabase/keys.ts`, `src/components/CustomerPagesWarning.tsx` |
 | Notes and message history on each order | `src/app/dashboard` |
 | Spam limits on the public booking and pickup forms | `src/lib/ratelimit.ts` |
@@ -92,7 +94,9 @@ a full activity log.
 5. `npm install`, then `npm run dev`, and open http://localhost:3000.
 6. Create an account, set up a store, then open `/s/<your-link>` to book a test transfer.
 
-Notices print to the terminal until you set `NOTIFY_SMS_PROVIDER` and `NOTIFY_EMAIL_PROVIDER`.
+Until you set `NOTIFY_SMS_PROVIDER` and `NOTIFY_EMAIL_PROVIDER`, notices only print to the
+terminal (or Vercel's logs). They're recorded as "not sent", the desk shows a note saying
+automatic texts and emails are off, and staff send updates themselves with Copy message.
 
 The Terms, Privacy and Texting pages show "Caliber" and send questions to the store until
 you set `LEGAL_NAME` (the LLC's exact name) and `CONTACT_EMAIL` (a public business address)
@@ -103,7 +107,8 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
 - `npm test`: notice wording, text consent rules, pickup time math, phone numbers, CSV export,
   the background check rules, dates and money, two-step and device helpers, the security
   headers, inventory and ticket rules, the ticket export, activity log wording, the report math,
-  the install offer, the service worker, the links Caliber sends and the secret-key check.
+  the install offer, the service worker, the links Caliber sends, the secret-key check, and
+  what staff are told when a notice goes out, fails or can't be sent.
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent

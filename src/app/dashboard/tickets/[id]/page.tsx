@@ -7,7 +7,9 @@ import { formatMoney } from "@/lib/money";
 import { formatUsPhone } from "@/lib/phone";
 import { canText } from "@/lib/consent";
 import { RETURN_RULE, TICKET_CATEGORY_LABEL, TICKET_STATUS_LABEL, bookReminder, daysWaiting, isClosed, isOverdue, nextStatuses } from "@/lib/tickets";
-import { ticketLink } from "@/lib/ticket-notices";
+import { manualTicketNotice, ticketLink } from "@/lib/ticket-notices";
+import { noticeStatusLabel } from "@/lib/notify/outcome";
+import { SendYourself } from "@/components/SendYourself";
 import { hasUpdate4, type InventoryItem, type TicketEvent, type WorkTicket } from "@/lib/types";
 import { StaffHeader } from "@/components/StaffHeader";
 import { Update4Notice } from "@/components/Update4Notice";
@@ -99,7 +101,8 @@ export default async function TicketPage({ params, searchParams }: {
                 </form>
               )}
             </div>
-            <p className="muted" style={{ margin: 0 }}>Customer status page: <a href={ticketLink(t)}>{ticketLink(t).replace(/^https?:\/\//, "")}</a></p>
+            <SendYourself label="Customer's status page" link={ticketLink(t)} message={manualTicketNotice(store, t)}
+              phone={t.customer_phone} textsOk={canText(t)} />
           </section>
 
           <section className="card stack">
@@ -164,11 +167,11 @@ export default async function TicketPage({ params, searchParams }: {
                 <div><button className="alt" type="submit">Use part</button></div>
               </form>
             )}
-            <h3 style={{ fontSize: 15, marginTop: 8 }}>Messages sent</h3>
+            <h3 style={{ fontSize: 15, marginTop: 8 }}>Messages</h3>
             {(notices ?? []).length === 0 ? <p className="muted">None yet.</p> : (
               <ul className="log-list">
                 {((notices ?? []) as { channel: string; body: string; status: string; sent_at: string }[]).map((n, i) => (
-                  <li key={i}><span className="muted">{when(n.sent_at)} · {n.channel === "sms" ? "Text" : "Email"}{n.status !== "sent" ? " · not delivered" : ""}</span><br />{n.body}</li>
+                  <li key={i}><span className="muted">{when(n.sent_at)} · {n.channel === "sms" ? "Text" : "Email"}{n.status !== "sent" ? ` · ${noticeStatusLabel(n)}` : ""}</span><br />{n.body}</li>
                 ))}
               </ul>
             )}
