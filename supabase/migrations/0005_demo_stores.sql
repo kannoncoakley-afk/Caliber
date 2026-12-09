@@ -10,6 +10,15 @@
 -- sample service tickets keep the dates and steps they're made with, and sample stock
 -- changes keep their dates, so the demo's reports show weeks of history.
 
+-- Already run? Stop here with a plain message. (A run that stops changes nothing.)
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'stores' and column_name = 'is_demo') then
+    raise exception 'Update 0005 is already in this database, so there is nothing to do. Go on to the next update.';
+  end if;
+end $$;
+
 alter table public.stores add column is_demo boolean not null default false;
 
 create function public.guard_store_demo() returns trigger

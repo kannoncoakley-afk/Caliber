@@ -108,6 +108,8 @@ itself in from that work: the pickup and the service return write where each fir
 1. Create a project at supabase.com (free tier is fine).
 2. In the Supabase SQL editor, run each file in `supabase/migrations/` in number order (0001, then 0002, …). Run each one once.
    Never run the files in `supabase/tests/`: they're for local testing and fail in Supabase.
+   An error saying something "already exists" or "is already in this database" means that
+   update was run before. A run that stops with an error changes nothing: go on to the next file.
 3. In Supabase, under Authentication, turn on email confirmation and make sure the authenticator
    app (TOTP) option for multi-factor authentication is on.
 4. Copy `.env.example` to `.env.local` and fill in the Supabase URL and keys.

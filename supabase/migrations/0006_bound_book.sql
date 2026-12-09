@@ -12,6 +12,17 @@
 --
 -- A store's owner turns the book on in Settings. Until then nothing changes for that store.
 
+-- Already run, or 0005 not run yet? Stop here with a plain message. (A run that stops changes nothing.)
+do $$
+begin
+  if to_regclass('public.book_entries') is not null then
+    raise exception 'Update 0006 is already in this database, so there is nothing to do.';
+  end if;
+  if to_regprocedure('public.delete_demo_store(uuid)') is null then
+    raise exception 'Run update 0005 (0005_demo_stores.sql) first, then run this one.';
+  end if;
+end $$;
+
 -- 1. Store settings -----------------------------------------------------------------
 
 alter table public.stores
