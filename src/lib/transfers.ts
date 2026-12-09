@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deliver, type Delivery } from "@/lib/notify";
+import { deliver } from "@/lib/notify";
+import { demoDeliveries, type NoticeAttempt } from "@/lib/notify/outcome";
 import { canText } from "@/lib/consent";
 import { renderNotice, type NoticeTemplate } from "@/lib/notify/templates";
 import { formatSlot } from "@/lib/slots";
@@ -34,26 +35,23 @@ export function manualNotice(store: NoticeStore, t: Transfer): string | null {
 
 /**
  * Sends a customer notice and records each attempt in the notices table: sent, failed, or
- * skipped when that channel isn't connected yet. Texts go only to customers who opted in;
- * email goes whenever one is on file. Returns the attempts (none means the store has to
- * call the customer); noticeOutcome turns them into the message for staff.
+ * skipped when that channel isn't connected yet or the store is a demo store (which never
+ * sends). Texts go only to customers who opted in; email goes whenever one is on file.
+ * Returns the attempts (none means the store has to call the customer) and the words;
+ * noticeOutcome turns them into the message for staff.
  */
-export async function notify(db: SupabaseClient, store: Store, t: Transfer, template: NoticeTemplate): Promise<Delivery[]> {
+export async function notify(db: SupabaseClient, store: Store, t: Transfer, template: NoticeTemplate): Promise<NoticeAttempt> {
   const body = noticeText(store, t, template);
-  const results = await deliver({
-    phone: canText(t) ? t.customer_phone : null,
-    email: t.customer_email,
-    subject: `${store.notice_name}: order #${t.number}`,
-    body,
-  });
-  if (results.length === 0) return results;
+  const to = { phone: canText(t) ? t.customer_phone : null, email: t.customer_email };
+  const results = store.is_demo ? demoDeliveries(to) : await deliver({ ...to, subject: `${store.notice_name}: order #${t.number}`, body });
+  if (results.length === 0) return { results, body };
   await db.from("notices").insert(
     results.map((r) => ({
       store_id: store.id, transfer_id: t.id, channel: r.channel, template, body,
       status: r.ok ? "sent" : r.skipped ? "skipped" : "failed", error: r.error ?? null,
     })),
   );
-  return results;
+  return { results, body };
 }
 
 /** Days since a timestamp, in whole days. */

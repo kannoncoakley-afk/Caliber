@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deliver, type Delivery } from "@/lib/notify";
+import { deliver } from "@/lib/notify";
+import { demoDeliveries, type NoticeAttempt } from "@/lib/notify/outcome";
 import { canText } from "@/lib/consent";
 import { renderNotice } from "@/lib/notify/templates";
 import { env } from "@/lib/env";
@@ -25,22 +26,18 @@ export function manualTicketNotice(store: Pick<Store, "notice_name">, t: WorkTic
 
 /**
  * Sends a service-order notice by text (only with opt-in) and email, and records each
- * attempt: sent, failed, or skipped when that channel isn't connected yet. Like transfer
- * notices, the wording never names the item. Returns the attempts (none means the store
- * has to call).
+ * attempt: sent, failed, or skipped when that channel isn't connected yet or the store is
+ * a demo store. Like transfer notices, the wording never names the item. Returns the
+ * attempts (none means the store has to call) and the words.
  */
-export async function notifyTicket(db: SupabaseClient, store: Store, t: WorkTicket, template: TicketTemplate): Promise<Delivery[]> {
+export async function notifyTicket(db: SupabaseClient, store: Store, t: WorkTicket, template: TicketTemplate): Promise<NoticeAttempt> {
   const body = ticketNoticeText(store, t, template);
-  const results = await deliver({
-    phone: canText(t) ? t.customer_phone : null,
-    email: t.customer_email,
-    subject: `${store.notice_name}: service order #${t.number}`,
-    body,
-  });
-  if (results.length === 0) return results;
+  const to = { phone: canText(t) ? t.customer_phone : null, email: t.customer_email };
+  const results = store.is_demo ? demoDeliveries(to) : await deliver({ ...to, subject: `${store.notice_name}: service order #${t.number}`, body });
+  if (results.length === 0) return { results, body };
   await db.from("notices").insert(results.map((r) => ({
     store_id: store.id, ticket_id: t.id, channel: r.channel, template, body,
     status: r.ok ? "sent" : r.skipped ? "skipped" : "failed", error: r.error ?? null,
   })));
-  return results;
+  return { results, body };
 }

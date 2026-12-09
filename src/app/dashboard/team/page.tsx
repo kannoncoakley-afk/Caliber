@@ -29,6 +29,8 @@ async function invite(storeId: string, form: FormData) {
   const { data, error } = await db.from("store_invites")
     .insert({ store_id: store.id, email, role, created_by: user.id }).select("token").single();
   if (error || !data) go(store.id, "You can't send that invite. Managers can invite clerks only.");
+  // A demo store never sends email, invites included.
+  if (store.is_demo) go(store.id, `Invite created for ${email}. Demo stores don't send email, so copy their invite link below and send it to them yourself.`);
   const sent = await sendEmail(email, `Join ${store.name} on Caliber`,
     `You've been invited to join ${store.name}'s transfer desk on Caliber as ${ROLES[role]}.\n\nAccept within 7 days: ${inviteLink(data!.token)}`);
   // The link itself stays out of this message: messages travel in the page address, which browsers keep in their history.

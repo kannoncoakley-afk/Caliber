@@ -32,7 +32,9 @@ export async function staffContext(storeId?: string) {
   const { data: members } = await db.from("store_members").select("store_id, role, stores(*)").eq("user_id", user.id);
   const all = (members ?? []).map((m) => ({ id: m.store_id as string, role: m.role as Role, store: m.stores as unknown as Store | null }));
   if (all.length === 0) redirect("/setup");
-  const stores = all.filter((s): s is { id: string; role: Role; store: Store } => s.store !== null);
+  // Real stores first, so a store's desk opens by default rather than a demo store's.
+  const stores = all.filter((s): s is { id: string; role: Role; store: Store } => s.store !== null)
+    .sort((a, b) => Number(a.store.is_demo === true) - Number(b.store.is_demo === true));
   const locked = all.filter((s) => s.store === null).map((s) => s.id);
   if (stores.length === 0 || (storeId && locked.includes(storeId))) redirect("/dashboard/security?need=two-step");
   const current = stores.find((s) => s.store.id === storeId) ?? stores[0];

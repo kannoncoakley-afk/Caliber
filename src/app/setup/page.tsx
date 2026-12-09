@@ -4,6 +4,9 @@ import type { Metadata } from "next";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Logo } from "@/components/Logo";
 import { TERMS_VERSION } from "@/lib/legal";
+import { DEMO_DEFAULT_NAME } from "@/lib/demo";
+import { SubmitButton } from "@/components/SubmitButton";
+import { makeDemoStore } from "@/app/dashboard/demo/actions";
 
 export const metadata: Metadata = { title: "Set up your store" };
 
@@ -44,6 +47,16 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
             <span>I agree to the <Link href="/terms">Terms of Service</Link> and <Link href="/privacy">Privacy Policy</Link> for my store.</span></label>
           <button type="submit">Create store</button>
         </form>
+        <section className="card stack tight">
+          <h2>Just looking? Try a demo store first</h2>
+          <p>Get a store full of sample orders, service tickets and stock to click through. It never sends texts or emails, and you can delete it any time.</p>
+          <form action={makeDemoStore.bind(null, "setup")} className="stack">
+            <div><label htmlFor="demo_name">Demo store name</label><input id="demo_name" name="name" maxLength={120} placeholder={DEMO_DEFAULT_NAME} /></div>
+            <label className="check"><input type="checkbox" name="terms" required />
+              <span>I agree to the <Link href="/terms">Terms of Service</Link> and <Link href="/privacy">Privacy Policy</Link> for the demo store.</span></label>
+            <div><SubmitButton className="alt" busy="Making the demo store…">Make a demo store</SubmitButton></div>
+          </form>
+        </section>
       </main>
     </>
   );

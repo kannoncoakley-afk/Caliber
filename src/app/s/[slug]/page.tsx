@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { Store } from "@/lib/types";
 import { smsDisclosure } from "@/lib/consent";
+import { DemoNotice } from "@/components/DemoNotice";
 import { bookTransfer } from "./actions";
 
 export const metadata: Metadata = { title: "Book a transfer", robots: { index: false } };
@@ -14,7 +15,7 @@ export default async function BookingPage({ params, searchParams }: {
   const { slug } = await params;
   const { error } = await searchParams;
   const { data: store, error: dbError } = await supabaseAdmin().from("stores")
-    .select("id, slug, name, notice_name, transfer_fee_cents, free_storage_days").eq("slug", slug).maybeSingle<Store>();
+    .select("*").eq("slug", slug).maybeSingle<Store>(); // every column, so is_demo shows up once update 0005 has run
   if (dbError) console.error(`[booking page] database error: ${dbError.message}`);
   if (!store) notFound();
   const fee = (store.transfer_fee_cents / 100).toFixed(2);
@@ -23,6 +24,7 @@ export default async function BookingPage({ params, searchParams }: {
   return (
     <>
       <header className="top"><b>{store.name}</b></header>
+      {store.is_demo && <DemoNotice />}
       <main className="narrow">
         <h1>Book a transfer</h1>
         <p className="muted">Bought a firearm online? Have it shipped to us. The ${fee} transfer fee is paid at pickup and includes {store.free_storage_days} days of free storage.</p>

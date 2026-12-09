@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { connectionNote, noticeOutcome, noticeStatusLabel, type Delivery } from "@/lib/notify/outcome";
+import { DEMO_NOT_SENT, connectionNote, demoDeliveries, noticeOutcome, noticeStatusLabel, type Delivery } from "@/lib/notify/outcome";
 import { deliver, smsIsConnected } from "@/lib/notify";
 import { manualNotice } from "@/lib/transfers";
 import { manualTicketNotice } from "@/lib/ticket-notices";
@@ -20,23 +20,34 @@ afterEach(() => { setEnv(saved as Record<string, string>); vi.restoreAllMocks();
 const sent = (channel: Delivery["channel"]): Delivery => ({ channel, ok: true });
 const failed = (channel: Delivery["channel"]): Delivery => ({ channel, ok: false, error: "500" });
 const off = (channel: Delivery["channel"]): Delivery => ({ channel, ok: false, skipped: true });
+const BODY = "Demo Store: Your order #1042 is ready for pickup.";
+const outcome = (name: string, results: Delivery[]) => noticeOutcome(name, { results, body: BODY });
 
 describe("what staff are told after a notice", () => {
   it("says how the customer was reached", () => {
-    expect(noticeOutcome("Dana Ruiz", [sent("sms")])).toBe("Dana Ruiz was notified by text.");
-    expect(noticeOutcome("Dana Ruiz", [sent("sms"), sent("email")])).toBe("Dana Ruiz was notified by text and email.");
-    expect(noticeOutcome("Dana Ruiz", [failed("sms"), sent("email")])).toBe("Dana Ruiz was notified by email. The text didn't go through.");
-    expect(noticeOutcome("Dana Ruiz", [off("sms"), sent("email")])).toBe("Dana Ruiz was notified by email.");
+    expect(outcome("Dana Ruiz", [sent("sms")])).toBe("Dana Ruiz was notified by text.");
+    expect(outcome("Dana Ruiz", [sent("sms"), sent("email")])).toBe("Dana Ruiz was notified by text and email.");
+    expect(outcome("Dana Ruiz", [failed("sms"), sent("email")])).toBe("Dana Ruiz was notified by email. The text didn't go through.");
+    expect(outcome("Dana Ruiz", [off("sms"), sent("email")])).toBe("Dana Ruiz was notified by email.");
   });
 
   it("never claims a customer was notified when nothing went out", () => {
     const cases: Delivery[][] = [[off("sms")], [off("email")], [off("sms"), off("email")], [failed("email")], [off("sms"), failed("email")], []];
-    for (const c of cases) expect(noticeOutcome("Dana Ruiz", c)).not.toMatch(/was notified/);
-    expect(noticeOutcome("Dana Ruiz", [off("sms"), off("email")]))
+    for (const c of cases) expect(outcome("Dana Ruiz", c)).not.toMatch(/was notified/);
+    expect(outcome("Dana Ruiz", [off("sms"), off("email")]))
       .toBe("Texts and email aren't connected yet, so Dana Ruiz wasn't notified. Use Copy message on their order to send it yourself, or call them.");
-    expect(noticeOutcome("Dana Ruiz", [off("sms"), failed("email")]))
+    expect(outcome("Dana Ruiz", [off("sms"), failed("email")]))
       .toBe("Texts aren't connected yet and the email didn't go through, so Dana Ruiz wasn't notified. Use Copy message on their order to send it yourself, or call them.");
-    expect(noticeOutcome("Dana Ruiz", [])).toBe("Dana Ruiz has no text opt-in or email, so give them a call.");
+    expect(outcome("Dana Ruiz", [])).toBe("Dana Ruiz has no text opt-in or email, so give them a call.");
+  });
+
+  it("in a demo store, sends nothing and shows what the customer would get", () => {
+    const results = demoDeliveries({ phone: "+15155550123", email: "dana@example.com" });
+    expect(results.map((r) => [r.channel, r.ok, r.skipped, r.error])).toEqual([["sms", false, true, DEMO_NOT_SENT], ["email", false, true, DEMO_NOT_SENT]]);
+    expect(outcome("Dana Ruiz", results)).toBe(`Demo store, so nothing was sent. Dana Ruiz would get this by text and email: “${BODY}”`);
+    expect(demoDeliveries({ phone: null, email: null })).toEqual([]);
+    expect(outcome("Dana Ruiz", demoDeliveries({ phone: null, email: null }))).toMatch(/give them a call/);
+    expect(noticeStatusLabel({ channel: "sms", status: "skipped", error: DEMO_NOT_SENT })).toBe("not sent: demo store");
   });
 
   it("labels each recorded message truthfully", () => {

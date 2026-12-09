@@ -20,10 +20,16 @@ export interface Store {
   require_mfa?: boolean;
   idle_timeout_minutes?: number;
   allow_default_proceed?: boolean;
+  // Added by database update 0005; missing until it runs (see hasUpdate5).
+  /** A demo store: sample data, never sends texts or emails. Set when the store is made. */
+  is_demo?: boolean;
 }
 
 /** Database update 0004 has run: two-step rules, inventory, tickets, pickup safety. */
 export const hasUpdate4 = (s: Pick<Store, "require_mfa">) => typeof s.require_mfa === "boolean";
+
+/** Database update 0005 has run: demo stores. */
+export const hasUpdate5 = (s: Pick<Store, "is_demo">) => typeof s.is_demo === "boolean";
 
 export interface Checklist {
   id_checked: boolean;

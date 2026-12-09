@@ -41,7 +41,7 @@ export default async function TicketPage({ params, searchParams }: {
     db.rpc("store_team", { p_store: s }),
     db.from("inventory_items").select("id, name, quantity, kind").eq("store_id", s).eq("archived", false)
       .neq("kind", "firearm").gt("quantity", 0).order("name").limit(500),
-    db.from("notices").select("channel, body, status, sent_at").eq("ticket_id", id).order("sent_at", { ascending: false }).limit(50),
+    db.from("notices").select("channel, body, status, error, sent_at").eq("ticket_id", id).order("sent_at", { ascending: false }).limit(50),
   ]);
   const events = (ev ?? []) as TicketEvent[];
   const members = (team ?? []) as { user_id: string; email: string }[];
@@ -170,7 +170,7 @@ export default async function TicketPage({ params, searchParams }: {
             <h3 style={{ fontSize: 15, marginTop: 8 }}>Messages</h3>
             {(notices ?? []).length === 0 ? <p className="muted">None yet.</p> : (
               <ul className="log-list">
-                {((notices ?? []) as { channel: string; body: string; status: string; sent_at: string }[]).map((n, i) => (
+                {((notices ?? []) as { channel: string; body: string; status: string; error: string | null; sent_at: string }[]).map((n, i) => (
                   <li key={i}><span className="muted">{when(n.sent_at)} · {n.channel === "sms" ? "Text" : "Email"}{n.status !== "sent" ? ` · ${noticeStatusLabel(n)}` : ""}</span><br />{n.body}</li>
                 ))}
               </ul>

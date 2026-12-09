@@ -73,7 +73,7 @@ export async function createTicket(storeId: string, form: FormData) {
   }).select("*").single<WorkTicket>();
   if (error || !t) go(back, error?.message.includes("someone on your team") ? "Assign the ticket to someone on your team." : "Could not save. Check each field.", "error");
   const sent = form.get("notify") === "on" ? await notifyTicket(db, store, t!, "ticket_received") : null;
-  const reached = !sent ? "" : sent.length === 0
+  const reached = !sent ? "" : sent.results.length === 0
     ? ` ${t!.customer_name} has no text opt-in or email, so call them when it's ready.`
     : ` ${noticeOutcome(t!.customer_name, sent)}`;
   go(`/dashboard/tickets/${t!.id}?store=${store.id}`,

@@ -43,13 +43,14 @@ export default async function Dashboard({ searchParams }: {
   const { data } = await db.from("transfers").select("*").eq("store_id", store.id)
     .or(`status.in.(expected,arrived,scheduled),updated_at.gte.${since}`).order("booked_at", { ascending: false }).limit(500);
   const all = (data ?? []) as Transfer[];
-  type Notice = { transfer_id: string; channel: string; body: string; status: string; sent_at: string };
+  type Notice = { transfer_id: string; channel: string; body: string; status: string; error: string | null; sent_at: string };
   const { data: noticeRows } = all.length
-    ? await db.from("notices").select("transfer_id, channel, body, status, sent_at").eq("store_id", store.id)
+    ? await db.from("notices").select("transfer_id, channel, body, status, error, sent_at").eq("store_id", store.id)
         .in("transfer_id", all.map((t) => t.id)).order("sent_at", { ascending: false }).limit(2000)
     : { data: [] as Notice[] };
   const customerProblem = await customerCheck;
-  const sendingNote = connectionNote(smsIsConnected(), emailIsConnected());
+  // A demo store never sends, and its banner says so, so the connection note would only confuse.
+  const sendingNote = store.is_demo ? null : connectionNote(smsIsConnected(), emailIsConnected());
   const noticesFor = (id: string) => ((noticeRows ?? []) as Notice[]).filter((n) => n.transfer_id === id);
   const stamp = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: store.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const f: FilterKey = sp.f && sp.f in FILTERS ? (sp.f as FilterKey) : "open";

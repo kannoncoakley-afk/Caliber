@@ -36,16 +36,24 @@ export function StaffHeader({ ctx, current }: {
         </nav>
         {ctx.stores.length > 1 && (
           <details className="store-pick">
-            <summary>{ctx.store.name}</summary>
+            <summary>{ctx.store.name}{ctx.store.is_demo ? " (demo)" : ""}</summary>
             <div>
               {ctx.stores.map((x) => (
-                <Link key={x.store.id} href={`/dashboard?store=${x.store.id}`} aria-current={x.store.id === s ? "true" : undefined}>{x.store.name}</Link>
+                <Link key={x.store.id} href={`/dashboard?store=${x.store.id}`} aria-current={x.store.id === s ? "true" : undefined}>
+                  {x.store.name}{x.store.is_demo ? " (demo)" : ""}
+                </Link>
               ))}
             </div>
           </details>
         )}
         <form action={signOut}><button className="alt" type="submit">Sign out</button></form>
       </header>
+      {ctx.store.is_demo && (
+        <p className="banner demo" role="note">
+          <b>Demo store.</b> Everything here is sample data: the customers aren&apos;t real, and it never sends texts or emails.
+          {ctx.role === "owner" && <> <Link href={`/dashboard/settings?store=${s}#demo`}>Refill or delete it</Link></>}
+        </p>
+      )}
       {ctx.lockedStores > 0 && (
         <p className="banner" role="status">
           {ctx.lockedStores === 1 ? "One of your stores requires" : `${ctx.lockedStores} of your stores require`} two-step sign-in.{" "}

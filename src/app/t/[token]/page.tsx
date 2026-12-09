@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { DemoNotice } from "@/components/DemoNotice";
 import { formatSlot, upcomingSlots } from "@/lib/slots";
 import type { Store, Transfer } from "@/lib/types";
 import { canText, smsDisclosure } from "@/lib/consent";
@@ -35,6 +36,7 @@ export default async function TrackPage({ params, searchParams }: {
   return (
     <>
       <header className="top"><b>{store.name}</b></header>
+      {store.is_demo && <DemoNotice />}
       <main className="narrow">
         {sp.new && <p className="panel">Booked. Send the seller the shipping details below.</p>}
         <p className="muted">Order #{t.number} · {t.customer_name}</p>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { DemoNotice } from "@/components/DemoNotice";
 import { canText, smsDisclosure } from "@/lib/consent";
 import { formatMoney } from "@/lib/money";
 import { formatDay } from "@/lib/dates";
@@ -40,6 +41,7 @@ export default async function ServiceOrderPage({ params, searchParams }: {
   return (
     <>
       <header className="top"><b>{store.name}</b></header>
+      {store.is_demo && <DemoNotice />}
       <main className="narrow">
         <p className="muted">Service order #{t.number} · {t.customer_name}</p>
         <h1>{t.item_description}</h1>

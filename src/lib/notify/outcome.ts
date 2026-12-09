@@ -5,20 +5,37 @@
 export type Channel = "sms" | "email";
 
 /**
- * One channel's result. `skipped` means the channel isn't connected for Caliber yet, so
- * nothing left the building, and the notice is recorded as "not sent" rather than "sent".
+ * One channel's result. `skipped` means nothing left the building, because the channel
+ * isn't connected yet or (`demo`) the store is a demo store, and the notice is recorded as
+ * "not sent" rather than "sent".
  */
-export interface Delivery { channel: Channel; ok: boolean; skipped?: boolean; error?: string }
+export interface Delivery { channel: Channel; ok: boolean; skipped?: boolean; demo?: boolean; error?: string }
+
+/** A notice attempt: each channel's result and the words that were (or would have been) sent. */
+export interface NoticeAttempt { results: Delivery[]; body: string }
+
+/** Recorded as the reason on notices a demo store didn't send. */
+export const DEMO_NOT_SENT = "Demo store";
+
+/** A demo store never sends: each channel that would have been used comes back skipped. */
+export function demoDeliveries(to: { phone: string | null; email: string | null }): Delivery[] {
+  const skip = (channel: Channel): Delivery => ({ channel, ok: false, skipped: true, demo: true, error: DEMO_NOT_SENT });
+  return [...(to.phone ? [skip("sms")] : []), ...(to.email ? [skip("email")] : [])];
+}
 
 const WORD: Record<Channel, string> = { sms: "text", email: "email" };
 const words = (cs: Channel[]) => cs.map((c) => WORD[c]).join(" and ");
 
 /**
  * The sentence staff see after a notice: who was reached and how, or why nobody was and
- * what to do instead. `name` is the customer's name.
+ * what to do instead. `name` is the customer's name. In a demo store it quotes the message
+ * the customer would have received.
  */
-export function noticeOutcome(name: string, results: Delivery[]): string {
+export function noticeOutcome(name: string, { results, body }: NoticeAttempt): string {
   if (results.length === 0) return `${name} has no text opt-in or email, so give them a call.`;
+  if (results.every((r) => r.demo)) {
+    return `Demo store, so nothing was sent. ${name} would get this by ${words(results.map((r) => r.channel))}: “${body}”`;
+  }
   const sent = results.filter((r) => r.ok).map((r) => r.channel);
   const failed = results.filter((r) => !r.ok && !r.skipped).map((r) => r.channel);
   const skipped = results.filter((r) => !r.ok && r.skipped).map((r) => r.channel);
@@ -33,8 +50,9 @@ export function noticeOutcome(name: string, results: Delivery[]): string {
 }
 
 /** How a recorded notice is labelled in the desk's message list ("" when it went out). */
-export function noticeStatusLabel(n: { channel: string; status: string }): string {
+export function noticeStatusLabel(n: { channel: string; status: string; error?: string | null }): string {
   if (n.status === "sent") return "";
+  if (n.status === "skipped" && n.error === DEMO_NOT_SENT) return "not sent: demo store";
   if (n.status === "skipped") return n.channel === "sms" ? "not sent: texts aren't connected yet" : "not sent: email isn't connected yet";
   return "not delivered";
 }

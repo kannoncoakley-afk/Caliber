@@ -1,4 +1,10 @@
 -- Minimal stand-in for Supabase's auth schema and roles, for local testing only.
+-- Like Supabase, extensions such as pgcrypto live in their own schema. It's on the normal
+-- search path, but not inside functions pinned to search_path = public, so a function that
+-- calls gen_random_bytes() unqualified fails here just as it would in Supabase.
+create schema extensions;
+create extension pgcrypto with schema extensions;
+alter database postgres set search_path = "$user", public, extensions;
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
@@ -23,5 +29,5 @@ create table auth.mfa_factors (
   status auth.factor_status not null default 'unverified',
   created_at timestamptz not null default now()
 );
-grant usage on schema auth, public to anon, authenticated, service_role;
+grant usage on schema auth, public, extensions to anon, authenticated, service_role;
 grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
