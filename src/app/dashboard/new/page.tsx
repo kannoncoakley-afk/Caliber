@@ -46,7 +46,7 @@ async function create(storeId: string, form: FormData) {
   const msg = sent
     ? `Order #${t!.number} added. ${noticeOutcome(t!.customer_name, sent)}`
     : `Order #${t!.number} added for ${t!.customer_name}.`;
-  redirect(`/dashboard?store=${store.id}&msg=${encodeURIComponent(msg)}`);
+  redirect(`/dashboard?store=${store.id}&t=${t!.id}&msg=${encodeURIComponent(msg)}`);
 }
 
 export default async function NewTransfer({ searchParams }: { searchParams: Promise<{ store?: string; error?: string }> }) {

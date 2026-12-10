@@ -17,7 +17,9 @@ itself in from that work: the pickup and the service return write where each fir
 | --- | --- |
 | Customer booking page, one per store | `src/app/s/[slug]` |
 | Customer tracking page and pickup times | `src/app/t/[token]` (unguessable link) |
-| Dealer dashboard: check-in by scan, filters, search, pickup booking, counter checklist, reminders, cancel | `src/app/dashboard` |
+| Find anything: one search box on every staff page for customers (name, email, phone or its last four digits), firearms and items (serial, make, model, UPC, SKU), tracking numbers and record numbers (#57), across transfers, service tickets, inventory and the bound book, old records included; a scanned code that matches one record opens it; typing a page's name ("team", "new ticket") offers it | `src/app/dashboard/search`, `src/lib/search.ts`, `src/lib/search-data.ts` |
+| Staff header: the search box, a store menu (switch store, Import, Team, Settings, Security, sign out) and the daily sections as tabs; on a phone it stays three short rows. Menus close on a click outside or Escape, and "/" jumps to search | `src/components/StaffHeader.tsx`, `src/components/HeaderKeys.tsx` |
+| Dealer dashboard: check-in by scan, filters, search, pickup booking, counter checklist, reminders, cancel. Any transfer opens at the top of the desk from search, the activity log or its bound book line, and stays open after you work on it | `src/app/dashboard` |
 | Store settings: text name, ship-to details, fee, storage days, time zone, pickup hours | `src/app/dashboard/settings` |
 | CSV export of all transfers and service tickets, for owners and managers | `src/app/dashboard/export`, `src/app/dashboard/tickets/export` |
 | Walk-in transfers entered by staff | `src/app/dashboard/new` |
@@ -137,7 +139,11 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
   order, every status shown, stock never below zero, a sample book that follows the rules), and
   the import (reading Excel and CSV files in any encoding, matching columns, reading dates, money,
   serial numbers and UPCs a spreadsheet may have damaged, the checks on every row, finding what's
-  already in Caliber, the batches sent, the reports and fix lists, and 50,000 rows in seconds).
+  already in Caliber, the batches sent, the reports and fix lists, and 50,000 rows in seconds),
+  and Find anything (reading names, phone numbers however they're typed, codes and record
+  numbers; that no search can change the shape of the database query; that every word must
+  match; exact matches first; when a scan opens a record; and which pages each person is
+  offered).
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
@@ -153,6 +159,19 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
 - GitHub runs all of the above on every push to `main`, on pull requests and every Monday
   (`.github/workflows/ci.yml`), plus `npm audit` for known vulnerabilities. A failed run sends
   an email; fix it before the next deploy.
+
+## Find anything
+
+The search box at the top of every staff page (press `/` to jump to it) looks through
+transfers, service tickets, inventory and the bound book at once, including transfers the desk
+no longer lists. Type a customer's name, email, phone number or its last four digits; a serial
+number, make, model, UPC or SKU; a tracking number; or `#` and a number (`#57`) for that
+transfer, ticket or bound book line. Every word must match somewhere, so `smith glock` narrows
+things down. A scanned barcode, serial or tracking number that matches exactly one record opens
+it, like scanning in Inventory. Click a customer's phone number in the results to see
+everything for that number. Typing a page's name ("team", "new ticket", "import") offers the
+page. Costs and notes aren't searched, and clerks aren't offered the pages only owners and
+managers can open.
 
 ## Demo store
 
@@ -315,6 +334,9 @@ Next:
 
 Later:
 
+- Speed for very large stores: the database checks store membership row by row, about half a
+  second per 10,000 records a page reads. A database update can make it one check per request
+  before any store has tens of thousands of records in one place.
 - Consignment: items sold for customers, with payouts.
 - Distributor catalog feeds: prices and availability, and ordering from them.
 - Online fee payment, then a point of sale, once a firearms-friendly payment processor is signed.

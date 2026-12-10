@@ -35,7 +35,7 @@ export default async function ImportDetail({ params, searchParams }: {
   const manager = canManage(role);
   if (!manager) {
     return (
-      <><StaffHeader ctx={ctx} current="inventory" /><main><h1>Import #{imp.number}</h1><p className="panel">Only an owner or manager can see imports.</p></main></>
+      <><StaffHeader ctx={ctx} current="import" /><main><h1>Import #{imp.number}</h1><p className="panel">Only an owner or manager can see imports.</p></main></>
     );
   }
   const [{ rows, complete }, who] = await Promise.all([loadImportReport(db, imp.id), teamEmails(db, s)]);
@@ -56,7 +56,7 @@ export default async function ImportDetail({ params, searchParams }: {
 
   return (
     <>
-      <StaffHeader ctx={ctx} current="inventory" />
+      <StaffHeader ctx={ctx} current="import" />
       <main className="stack">
         <p className="no-print"><Link href={`/dashboard/import?store=${s}`}>All imports</Link></p>
         <div className="row" style={{ justifyContent: "space-between" }}>

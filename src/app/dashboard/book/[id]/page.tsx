@@ -41,7 +41,7 @@ export default async function Line({ params, searchParams }: {
   const late = lateFlags(current, store.timezone, open);
   const when = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: store.timezone, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const [transfer, ticket, item] = await Promise.all([
-    current.transfer_id ? db.from("transfers").select("number, customer_name").eq("id", current.transfer_id).maybeSingle() : null,
+    current.transfer_id ? db.from("transfers").select("id, number, customer_name").eq("id", current.transfer_id).maybeSingle() : null,
     current.ticket_id ? db.from("work_tickets").select("id, number, customer_name").eq("id", current.ticket_id).maybeSingle() : null,
     current.item_id ? db.from("inventory_items").select("id, name").eq("id", current.item_id).maybeSingle() : null,
   ]);
@@ -126,7 +126,7 @@ export default async function Line({ params, searchParams }: {
 
         {(transfer?.data || ticket?.data || item?.data) && (
           <p className="muted">
-            {transfer?.data && <>From transfer #{transfer.data.number} for {transfer.data.customer_name}. </>}
+            {transfer?.data && <>From <Link href={`/dashboard?store=${s}&t=${transfer.data.id}`}>transfer #{transfer.data.number}</Link> for {transfer.data.customer_name}. </>}
             {ticket?.data && <>From <Link href={`/dashboard/tickets/${ticket.data.id}?store=${s}`}>service ticket #{ticket.data.number}</Link> for {ticket.data.customer_name}. </>}
             {item?.data && <>Inventory item: <Link href={`/dashboard/inventory/${item.data.id}?store=${s}`}>{item.data.name}</Link>.</>}
           </p>

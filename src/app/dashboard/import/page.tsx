@@ -25,7 +25,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <StaffHeader ctx={ctx} current="inventory" />
+      <StaffHeader ctx={ctx} current="import" />
       <main className="stack">
         <div>
           <h1>Bring in your records</h1>

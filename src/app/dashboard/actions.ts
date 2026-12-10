@@ -15,10 +15,13 @@ import { hasUpdate4, hasUpdate6, type BookEntry, type NicsResult, type Store, ty
 import { acquisitionDue, openWeekdays, readDisposition, type DispositionFields } from "@/lib/book";
 import { linesFor, recordDisposition } from "@/lib/book-data";
 
-const done = (storeId: string, msg: string): never => {
+const done = (storeId: string, msg: string, transferId?: string): never => {
   revalidatePath("/dashboard");
-  redirect(`/dashboard?store=${storeId}&msg=${encodeURIComponent(msg)}`);
+  redirect(`/dashboard?store=${storeId}${transferId ? `&t=${transferId}` : ""}&msg=${encodeURIComponent(msg)}`);
 };
+
+/** Back to the desk with this transfer open at the top, so the result is right there. */
+const back = (ctx: { store: { id: string }; t: { id: string } }, msg: string): never => done(ctx.store.id, msg, ctx.t.id);
 
 async function load(storeId: string, id: string) {
   const ctx = await staffContext(storeId);
@@ -38,7 +41,7 @@ const bookDue = (store: Store) => bookOn(store)
 
 async function update(ctx: Ctx, patch: Partial<Transfer>) {
   const { data, error } = await ctx.db.from("transfers").update(patch).eq("id", ctx.t.id).select("*").single<Transfer>();
-  if (error || !data) done(ctx.store.id, error?.message ?? "Update failed.");
+  if (error || !data) back(ctx, error?.message ?? "Update failed.");
   return data as Transfer;
 }
 
@@ -53,29 +56,29 @@ export async function checkIn(storeId: string, form: FormData) {
   if (!t) done(ctx.store.id, `No expected transfer matches ${code}. Check it in by hand from the list.`);
   const updated = await update({ ...ctx, t: t as Transfer }, { status: "arrived" });
   const sent = await notify(ctx.db, ctx.store, updated, "arrived");
-  done(ctx.store.id, `Order #${updated.number} checked in. ${noticeOutcome(updated.customer_name, sent)}${bookDue(ctx.store)}`);
+  done(ctx.store.id, `Order #${updated.number} checked in. ${noticeOutcome(updated.customer_name, sent)}${bookDue(ctx.store)}`, updated.id);
 }
 
 export async function markArrived(storeId: string, id: string) {
   const ctx = await load(storeId, id);
   const updated = await update(ctx, { status: "arrived" });
   const sent = await notify(ctx.db, ctx.store, updated, "arrived");
-  done(ctx.store.id, `Order #${updated.number} marked arrived. ${noticeOutcome(updated.customer_name, sent)}${bookDue(ctx.store)}`);
+  back(ctx, `Order #${updated.number} marked arrived. ${noticeOutcome(updated.customer_name, sent)}${bookDue(ctx.store)}`);
 }
 
 export async function schedulePickup(storeId: string, id: string, form: FormData) {
   const ctx = await load(storeId, id);
   const slot = String(form.get("slot") ?? "");
-  if (!isOfferedSlot(slot, ctx.store.pickup_hours, ctx.store.timezone)) done(ctx.store.id, "Pick one of the offered times.");
+  if (!isOfferedSlot(slot, ctx.store.pickup_hours, ctx.store.timezone)) back(ctx, "Pick one of the offered times.");
   const updated = await update(ctx, { status: "scheduled", pickup_at: slot });
   const sent = await notify(ctx.db, ctx.store, updated, "scheduled");
-  done(ctx.store.id, `Pickup booked for order #${updated.number}. ${noticeOutcome(updated.customer_name, sent)}`);
+  back(ctx, `Pickup booked for order #${updated.number}. ${noticeOutcome(updated.customer_name, sent)}`);
 }
 
 export async function sendReminder(storeId: string, id: string) {
   const ctx = await load(storeId, id);
   const sent = await notify(ctx.db, ctx.store, ctx.t, "reminder");
-  done(ctx.store.id, `Reminder for order #${ctx.t.number}. ${noticeOutcome(ctx.t.customer_name, sent)}`);
+  back(ctx, `Reminder for order #${ctx.t.number}. ${noticeOutcome(ctx.t.customer_name, sent)}`);
 }
 
 /**
@@ -98,23 +101,23 @@ export async function counter(storeId: string, id: string, form: FormData) {
     const result = String(form.get("nics_result") ?? "");
     const contacted = String(form.get("nics_contacted_on") ?? "");
     const transferDate = String(form.get("nics_transfer_date") ?? "");
-    if (result && !NICS_RESULTS.includes(result as NicsResult)) done(ctx.store.id, "Pick a background check result from the list.");
-    if ((contacted && !isDateString(contacted)) || (transferDate && !isDateString(transferDate))) done(ctx.store.id, "Check the dates on the background check.");
-    if (contacted > today) done(ctx.store.id, `Order #${n}: the background check date can't be in the future.`);
+    if (result && !NICS_RESULTS.includes(result as NicsResult)) back(ctx, "Pick a background check result from the list.");
+    if ((contacted && !isDateString(contacted)) || (transferDate && !isDateString(transferDate))) back(ctx, "Check the dates on the background check.");
+    if (contacted > today) back(ctx, `Order #${n}: the background check date can't be in the future.`);
     nics = {
       nics_result: (result || null) as NicsResult | null,
       nics_contacted_on: result && result !== "permit" ? contacted || null : null,
       nics_transfer_date: result === "delayed" ? transferDate || null : null,
     };
     if (nics.nics_result && nics.nics_result !== "permit" && !nics.nics_contacted_on) {
-      done(ctx.store.id, `Order #${n}: enter the date you first contacted NICS.`);
+      back(ctx, `Order #${n}: enter the date you first contacted NICS.`);
     }
     const check = pickupCheck(nics, { allowDefaultProceed: !!ctx.store.allow_default_proceed, today });
     checklist.background_proceed = check.ok;
-    if (complete && !check.ok) done(ctx.store.id, `Order #${n} can't be completed yet. ${check.message}`);
+    if (complete && !check.ok) back(ctx, `Order #${n} can't be completed yet. ${check.message}`);
   }
   if (complete) {
-    if (!Object.values(checklist).every(Boolean)) done(ctx.store.id, `Order #${n}: check the ID, the Form 4473 and the background check before completing the pickup.`);
+    if (!Object.values(checklist).every(Boolean)) back(ctx, `Order #${n}: check the ID, the Form 4473 and the background check before completing the pickup.`);
     // Everything the bound book needs is checked before the order closes.
     const book = await pickupForBook(ctx, form, today);
     const updated = await update(ctx, { ...nics, checklist, status: "done", fee_paid: true });
@@ -126,10 +129,10 @@ export async function counter(storeId: string, id: string, form: FormData) {
         ? ` The bound book was NOT updated for line ${line.number}: ${out.error} Record the sale from the bound book's to-do list.`
         : ` Bound book: ${out.msg}`;
     }
-    done(ctx.store.id, msg);
+    back(ctx, msg);
   }
   await update(ctx, { ...nics, checklist });
-  done(ctx.store.id, nics.nics_result === "denied"
+  back(ctx, nics.nics_result === "denied"
     ? `Order #${n}: denial recorded. Do not transfer. Cancel the transfer and follow your denial procedure.`
     : `Checklist saved for order #${n}.`);
 }
@@ -144,12 +147,12 @@ async function pickupForBook(ctx: Ctx, form: FormData, today: string): Promise<{
   const n = ctx.t.number;
   const lines = await linesFor(ctx.db, ctx.store.id, "transfer_id", [ctx.t.id]);
   if (lines.length === 0) {
-    return done(ctx.store.id, `Order #${n} isn't in the bound book yet. Open the order, choose "Log in bound book", then complete the pickup.`);
+    return back(ctx, `Order #${n} isn't in the bound book yet. Open the order, choose "Log in bound book", then complete the pickup.`);
   }
   const open = lines.filter((l) => !l.disposed_on);
   if (open.length === 0) return null; // already recorded from the book
   if (form.get("serial_match") !== "on") {
-    return done(ctx.store.id, `Order #${n}: check the serial number on the firearm against the bound book (${open.map((l) => l.serial).join(", ")}), then complete the pickup.`);
+    return back(ctx, `Order #${n}: check the serial number on the firearm against the bound book (${open.map((l) => l.serial).join(", ")}), then complete the pickup.`);
   }
   const sale = new FormData();
   sale.set("kind", "sale");
@@ -159,7 +162,7 @@ async function pickupForBook(ctx: Ctx, form: FormData, today: string): Promise<{
   sale.set("form4473", String(form.get("form4473") ?? ""));
   const received = open.map((l) => l.acquired_on).sort().at(-1) ?? today;
   const r = readDisposition(sale, today, received, !!ctx.store.book_numbered_4473);
-  if ("error" in r) return done(ctx.store.id, `Order #${n}: ${r.error}`);
+  if ("error" in r) return back(ctx, `Order #${n}: ${r.error}`);
   return { lines: open, sale: r.data };
 }
 
@@ -167,7 +170,7 @@ export async function cancelTransfer(storeId: string, id: string) {
   const ctx = await load(storeId, id);
   await update(ctx, { status: "cancelled" });
   const open = bookOn(ctx.store) ? (await linesFor(ctx.db, ctx.store.id, "transfer_id", [ctx.t.id])).filter((l) => !l.disposed_on) : [];
-  done(ctx.store.id, `Order #${ctx.t.number} cancelled.` + (open.length
+  back(ctx, `Order #${ctx.t.number} cancelled.` + (open.length
     ? ` Its firearm is still on hand in the bound book (line ${open.map((l) => l.number).join(", ")}). When it leaves, such as back to the seller, record where it went from the bound book.`
     : ""));
 }
@@ -176,21 +179,21 @@ export async function saveNotes(storeId: string, id: string, form: FormData) {
   const ctx = await load(storeId, id);
   const notes = String(form.get("notes") ?? "").slice(0, 2000).trim();
   await update(ctx, { notes: notes || null });
-  done(ctx.store.id, `Notes saved for order #${ctx.t.number}.`);
+  back(ctx, `Notes saved for order #${ctx.t.number}.`);
 }
 
 /** The customer asked staff (in person or by phone) for texts. Recorded with the staff member in the audit log. */
 export async function textsOn(storeId: string, id: string) {
   const ctx = await load(storeId, id);
   await update(ctx, optIn("staff", staffConsentText(ctx.store.notice_name)));
-  done(ctx.store.id, `Texts on for order #${ctx.t.number}.`);
+  back(ctx, `Texts on for order #${ctx.t.number}.`);
 }
 
 /** The customer asked to stop texts by any means other than replying STOP. */
 export async function textsOff(storeId: string, id: string) {
   const ctx = await load(storeId, id);
   await update(ctx, optOut());
-  done(ctx.store.id, `Texts off for order #${ctx.t.number}. ${ctx.t.customer_name} gets no more texts.`);
+  back(ctx, `Texts off for order #${ctx.t.number}. ${ctx.t.customer_name} gets no more texts.`);
 }
 
 /** A store owner accepts the current Terms of Service and Privacy Policy. */

@@ -73,7 +73,9 @@ export default async function Activity({ searchParams }: { searchParams: Promise
                     <tr key={r.id} className={line.alert ? "alert" : undefined}>
                       <td style={{ whiteSpace: "nowrap" }}>{when(r.at)}</td>
                       <td>{actor(r.actor)}</td>
-                      <td>{line.text}</td>
+                      <td>{line.text}{r.transfer_id && numberOf.has(r.transfer_id) && (
+                        <> <Link href={`/dashboard?store=${s}&t=${r.transfer_id}`} aria-label={`Open transfer #${numberOf.get(r.transfer_id)}`}>Open</Link></>
+                      )}</td>
                     </tr>
                   );
                 })}
