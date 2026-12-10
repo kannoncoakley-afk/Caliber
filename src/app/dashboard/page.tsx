@@ -19,6 +19,7 @@ import { SendYourself } from "@/components/SendYourself";
 import { emailIsConnected, smsIsConnected } from "@/lib/notify";
 import { connectionNote, noticeStatusLabel } from "@/lib/notify/outcome";
 import { linesFor, loadBookTodos } from "@/lib/book-data";
+import { ReadError, allRows, rowsIn } from "@/lib/supabase/paged";
 import { DISPOSED_KIND_SHORT } from "@/lib/book";
 
 export const metadata: Metadata = { title: "Transfer desk" };
@@ -44,35 +45,47 @@ export default async function Dashboard({ searchParams }: {
   const v4 = hasUpdate4(store);
   const customerCheck = customerPagesProblem(store.slug); // runs while the desk loads its own data
   const bookOn = hasUpdate6(store) && !!store.book_enabled;
-  const todoCheck = bookOn ? loadBookTodos(db, store) : Promise.resolve([]);
+  // The book's to-dos are a side note on the desk: if they can't be read, the desk still opens and says so.
+  const todoCheck = bookOn ? loadBookTodos(db, store).catch(() => null) : Promise.resolve([]);
+  // Every open transfer, however many and however old, so none drops off the desk or its counts;
+  // and the ones finished most recently (picked up or cancelled in the last 90 days).
   const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
-  const { data } = await db.from("transfers").select("*").eq("store_id", store.id)
-    .or(`status.in.(expected,arrived,scheduled),updated_at.gte.${since}`).order("booked_at", { ascending: false }).limit(500);
-  const all = (data ?? []) as Transfer[];
+  const [openRows, closed] = await Promise.all([
+    allRows<Transfer>((a, b) => db.from("transfers").select("*").eq("store_id", store.id)
+      .in("status", ["expected", "arrived", "scheduled"]).order("booked_at", { ascending: false }).order("id").range(a, b), 5),
+    db.from("transfers").select("*").eq("store_id", store.id).in("status", ["done", "cancelled"])
+      .gte("updated_at", since).order("updated_at", { ascending: false }).limit(500),
+  ]);
+  if (closed.error) throw new ReadError();
+  const byId = new Map([...openRows, ...((closed.data ?? []) as Transfer[])].map((t) => [t.id, t]));
+  const all = [...byId.values()].sort((x, y) => Date.parse(y.booked_at) - Date.parse(x.booked_at) || x.id.localeCompare(y.id));
   // ?t= opens one transfer at the top of the desk: from a search, a link elsewhere in Caliber,
   // or after working on it. Older transfers that the desk no longer lists are loaded too.
   const pinId = sp.t && UUID.test(sp.t) ? sp.t : null;
   let pinned = pinId ? all.find((t) => t.id === pinId) ?? null : null;
   if (pinId && !pinned) {
-    const { data: one } = await db.from("transfers").select("*").eq("store_id", store.id).eq("id", pinId).maybeSingle();
+    const { data: one, error } = await db.from("transfers").select("*").eq("store_id", store.id).eq("id", pinId).maybeSingle();
+    if (error) throw new ReadError();
     pinned = (one as Transfer | null) ?? null;
   }
   const loaded = pinned && !all.some((t) => t.id === pinned.id) ? [pinned, ...all] : all;
   type Notice = { transfer_id: string; channel: string; body: string; status: string; error: string | null; sent_at: string };
-  const { data: noticeRows } = loaded.length
-    ? await db.from("notices").select("transfer_id, channel, body, status, error, sent_at").eq("store_id", store.id)
-        .in("transfer_id", loaded.map((t) => t.id)).order("sent_at", { ascending: false }).limit(2000)
-    : { data: [] as Notice[] };
-  const [customerProblem, todos, bookLines] = await Promise.all([
+  const [customerProblem, todos, bookLines, noticeRows] = await Promise.all([
     customerCheck, todoCheck,
     bookOn ? linesFor(db, store.id, "transfer_id", loaded.filter((t) => t.status !== "expected").map((t) => t.id)) : Promise.resolve([] as BookEntry[]),
+    // The texts and emails sent about these transfers: null if they couldn't be loaded.
+    rowsIn<Notice>(loaded.map((t) => t.id), (batch) =>
+      db.from("notices").select("transfer_id, channel, body, status, error, sent_at").eq("store_id", store.id)
+        .in("transfer_id", batch).order("sent_at", { ascending: false }).limit(1000)),
   ]);
+  const noticesBy = new Map<string, Notice[]>();
+  for (const n of noticeRows ?? []) noticesBy.set(n.transfer_id, [...(noticesBy.get(n.transfer_id) ?? []), n]);
   const linesOf = (id: string) => bookLines.filter((l) => l.transfer_id === id);
-  const todoFor = (t: Transfer) => todos.find((x) => x.key === `t-${t.id}`);
-  const overdueTodos = todos.filter((x) => x.overdue).length;
+  const todoFor = (t: Transfer) => todos?.find((x) => x.key === `t-${t.id}`);
+  const overdueTodos = (todos ?? []).filter((x) => x.overdue).length;
   // A demo store never sends, and its banner says so, so the connection note would only confuse.
   const sendingNote = store.is_demo ? null : connectionNote(smsIsConnected(), emailIsConnected());
-  const noticesFor = (id: string) => ((noticeRows ?? []) as Notice[]).filter((n) => n.transfer_id === id);
+  const noticesFor = (id: string) => noticesBy.get(id) ?? [];
   const stamp = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: store.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const f: FilterKey = sp.f && sp.f in FILTERS ? (sp.f as FilterKey) : "open";
   const q = (sp.q ?? "").toLowerCase().trim();
@@ -136,7 +149,8 @@ export default async function Dashboard({ searchParams }: {
               <div><button className="alt" type="submit">Save notes</button></div>
             </form>
             <h3 style={{ fontSize: 15, marginTop: 16 }}>Messages</h3>
-            {noticesFor(t.id).length === 0 ? <p className="muted">None yet.</p> : (
+            {noticeRows === null ? <p className="err">Couldn&apos;t load the messages just now. Reload the page to see them.</p>
+              : noticesFor(t.id).length === 0 ? <p className="muted">None yet.</p> : (
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {noticesFor(t.id).map((n, i) => (
                   <li key={i} className="muted" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
@@ -273,7 +287,12 @@ export default async function Dashboard({ searchParams }: {
         {sp.msg && <p className="panel" role="status">{sp.msg}</p>}
         {pinId && !pinned && <p className="panel note" role="note">That transfer isn&apos;t at {store.name}. It may be at another of your stores.</p>}
         {pinned && <section className="pinned" aria-label={`Transfer #${pinned.number}`}>{card(pinned, true)}</section>}
-        {todos.length > 0 && (
+        {todos === null && (
+          <p className="panel alert" role="note">
+            <b>Bound book:</b> Caliber couldn&apos;t check which firearms still need writing in the book just now. Reload the page to try again.
+          </p>
+        )}
+        {todos && todos.length > 0 && (
           <p className={overdueTodos ? "panel alert" : "panel note"} role="note">
             <b>Bound book:</b> {todos.length} firearm{todos.length === 1 ? " needs" : "s need"} writing in the book
             {overdueTodos ? <span className="err"> ({overdueTodos} overdue)</span> : null}.{" "}

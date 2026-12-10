@@ -8,6 +8,7 @@ import { formatMoney } from "@/lib/money";
 import { formatDay } from "@/lib/dates";
 import type { Store, WorkTicket } from "@/lib/types";
 import { setTicketTexts } from "./actions";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Your service order", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -26,7 +27,10 @@ export default async function ServiceOrderPage({ params, searchParams }: {
   if (!/^[0-9a-f]{32}$/.test(token)) notFound();
   const db = supabaseAdmin();
   const { data: t, error: dbError } = await db.from("work_tickets").select("*").eq("public_token", token).maybeSingle<WorkTicket>();
-  if (dbError) console.error(`[repair status page] database error: ${dbError.message}`);
+  if (dbError) {
+    console.error(`[repair status page] database error: ${dbError.message}`);
+    throw new ReadError(); // a dropped connection isn't "this link doesn't exist"
+  }
   if (!t) notFound();
   const { data: store } = await db.from("stores").select("*").eq("id", t.store_id).single<Store>();
   if (!store) notFound();

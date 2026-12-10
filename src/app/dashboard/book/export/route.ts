@@ -3,7 +3,7 @@ import { toCsv } from "@/lib/csv";
 import { localDate } from "@/lib/dates";
 import { BOOK_CSV_HEADER, CORRECTIONS_CSV_HEADER, bookCsvRow, correctionCsvRows } from "@/lib/book";
 import { allBookLines, teamEmails } from "@/lib/book-data";
-import { allRows } from "@/lib/supabase/paged";
+import { allRows, downloadFailed } from "@/lib/supabase/paged";
 import { hasUpdate6, type BookCorrection } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +19,17 @@ export async function GET(req: Request) {
   if (!canManage(role)) return new Response("Only owners and managers can download the bound book.\n", { status: 403 });
   if (!hasUpdate6(store)) return new Response("Run database update 0006 first.\n", { status: 409 });
   const today = localDate(store.timezone);
-  const corrections = await allRows<BookCorrection>((a, b) => db.from("book_corrections").select("*").eq("store_id", store.id).order("id").range(a, b), 100);
-  const lines = await allBookLines(db, store.id);
+  // A copy of the book must be whole: if any part can't be read, nothing is downloaded (or counted as today's copy).
+  let corrections: BookCorrection[];
+  let lines: Awaited<ReturnType<typeof allBookLines>>;
+  try {
+    [corrections, lines] = await Promise.all([
+      allRows<BookCorrection>((a, b) => db.from("book_corrections").select("*").eq("store_id", store.id).order("id").range(a, b), 100),
+      allBookLines(db, store.id),
+    ]);
+  } catch {
+    return downloadFailed();
+  }
   let body: string;
   let name: string;
   if (params.get("what") === "corrections") {

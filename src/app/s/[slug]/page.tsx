@@ -6,6 +6,7 @@ import type { Store } from "@/lib/types";
 import { smsDisclosure } from "@/lib/consent";
 import { DemoNotice } from "@/components/DemoNotice";
 import { bookTransfer } from "./actions";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Book a transfer", robots: { index: false } };
 
@@ -16,7 +17,10 @@ export default async function BookingPage({ params, searchParams }: {
   const { error } = await searchParams;
   const { data: store, error: dbError } = await supabaseAdmin().from("stores")
     .select("*").eq("slug", slug).maybeSingle<Store>(); // every column, so is_demo shows up once update 0005 has run
-  if (dbError) console.error(`[booking page] database error: ${dbError.message}`);
+  if (dbError) {
+    console.error(`[booking page] database error: ${dbError.message}`);
+    throw new ReadError(); // a dropped connection isn't "this link doesn't exist"
+  }
   if (!store) notFound();
   const fee = (store.transfer_fee_cents / 100).toFixed(2);
   const texts = smsDisclosure(store.notice_name);

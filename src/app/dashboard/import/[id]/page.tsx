@@ -11,6 +11,7 @@ import { StaffHeader } from "@/components/StaffHeader";
 import { PrintButton } from "@/components/PrintButton";
 import { SubmitButton } from "@/components/SubmitButton";
 import { closeImport, undoImport } from "../actions";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Import" };
 export const dynamic = "force-dynamic";
@@ -29,7 +30,8 @@ export default async function ImportDetail({ params, searchParams }: {
   const { db, store, role } = ctx;
   const s = store.id;
   if (!hasUpdate6(store) || !/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const { data } = await db.from("imports").select("*").eq("id", id).eq("store_id", s).maybeSingle();
+  const { data, error } = await db.from("imports").select("*").eq("id", id).eq("store_id", s).maybeSingle();
+  if (error) throw new ReadError();
   const imp = data as ImportRecord | null;
   if (!imp) notFound();
   const manager = canManage(role);

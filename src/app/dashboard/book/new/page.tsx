@@ -9,6 +9,7 @@ import { DbUpdateNotice } from "@/components/DbUpdateNotice";
 import { KeepForm } from "@/components/KeepForm";
 import { EntryFields, type EntryDefaults, type Source } from "../BookFields";
 import { saveBookEntry } from "../actions";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Log a firearm" };
 export const dynamic = "force-dynamic";
@@ -48,13 +49,15 @@ export default async function NewLine({ searchParams }: {
   let already: Pick<BookEntry, "id" | "number" | "serial">[] = [];
   let back = sp.back === "desk" || sp.back === "book" ? sp.back : "";
   const linked = async (k: "transfer_id" | "ticket_id" | "item_id", id: string) => {
-    const { data } = await db.from("book_entries").select("id, number, serial").eq("store_id", s).eq(k, id).order("number");
+    const { data, error } = await db.from("book_entries").select("id, number, serial").eq("store_id", s).eq(k, id).order("number");
+    if (error) throw new ReadError(); // "none yet" would invite writing the same firearm twice
     return (data ?? []) as typeof already;
   };
   const hidden: [string, string][] = [];
 
   if (isId(sp.transfer)) {
-    const { data: t } = await db.from("transfers").select("*").eq("id", sp.transfer).eq("store_id", s).maybeSingle<Transfer>();
+    const { data: t, error } = await db.from("transfers").select("*").eq("id", sp.transfer).eq("store_id", s).maybeSingle<Transfer>();
+    if (error) throw new ReadError();
     if (t) {
       Object.assign(d, parseDescription(t.item_description, t.firearm_type));
       d.acquired_from_name = t.source ?? "";
@@ -66,7 +69,8 @@ export default async function NewLine({ searchParams }: {
       back ||= "desk";
     }
   } else if (isId(sp.ticket)) {
-    const { data: k } = await db.from("work_tickets").select("*").eq("id", sp.ticket).eq("store_id", s).maybeSingle<WorkTicket>();
+    const { data: k, error } = await db.from("work_tickets").select("*").eq("id", sp.ticket).eq("store_id", s).maybeSingle<WorkTicket>();
+    if (error) throw new ReadError();
     if (k) {
       Object.assign(d, parseDescription(k.item_description));
       d.serial = k.serial ?? "";
@@ -80,7 +84,8 @@ export default async function NewLine({ searchParams }: {
       back ||= "ticket";
     }
   } else if (isId(sp.item)) {
-    const { data: i } = await db.from("inventory_items").select("*").eq("id", sp.item).eq("store_id", s).maybeSingle<InventoryItem>();
+    const { data: i, error } = await db.from("inventory_items").select("*").eq("id", sp.item).eq("store_id", s).maybeSingle<InventoryItem>();
+    if (error) throw new ReadError();
     if (i) {
       const guess = parseDescription(`${i.brand ?? ""} ${i.model ?? ""} ${i.name}`.trim());
       Object.assign(d, guess, {

@@ -7,6 +7,7 @@ import { formatSlot, upcomingSlots } from "@/lib/slots";
 import type { Store, Transfer } from "@/lib/types";
 import { canText, smsDisclosure } from "@/lib/consent";
 import { choosePickup, setTexts } from "./actions";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Your transfer", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -21,7 +22,10 @@ export default async function TrackPage({ params, searchParams }: {
   if (!/^[0-9a-f]{32}$/.test(token)) notFound();
   const db = supabaseAdmin();
   const { data: t, error: dbError } = await db.from("transfers").select("*").eq("public_token", token).maybeSingle<Transfer>();
-  if (dbError) console.error(`[transfer status page] database error: ${dbError.message}`);
+  if (dbError) {
+    console.error(`[transfer status page] database error: ${dbError.message}`);
+    throw new ReadError(); // a dropped connection isn't "this link doesn't exist"
+  }
   if (!t) notFound();
   const { data: store } = await db.from("stores").select("*").eq("id", t.store_id).single<Store>();
   if (!store) notFound();

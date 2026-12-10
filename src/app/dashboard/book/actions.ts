@@ -42,9 +42,14 @@ export async function saveBookEntry(storeId: string, _prev: FormResult, form: Fo
   // The same serial already on hand is usually a misread serial, a double entry, or a line
   // brought forward from the paper book that isn't tied to its order yet.
   if (!NO_SERIAL.includes(d.serial.toUpperCase()) && form.get("confirm_serial") !== "on") {
-    const onHand = await allRows<Pick<BookEntry, "id" | "number" | "manufacturer" | "model" | "serial" | "transfer_id" | "ticket_id" | "item_id">>(
-      (a, b) => db.from("book_entries").select("id, number, manufacturer, model, serial, transfer_id, ticket_id, item_id")
-        .eq("store_id", store.id).is("disposed_on", null).order("number").range(a, b));
+    type OnHand = Pick<BookEntry, "id" | "number" | "manufacturer" | "model" | "serial" | "transfer_id" | "ticket_id" | "item_id">;
+    let onHand: OnHand[];
+    try {
+      onHand = await allRows<OnHand>((a, b) => db.from("book_entries").select("id, number, manufacturer, model, serial, transfer_id, ticket_id, item_id")
+        .eq("store_id", store.id).is("disposed_on", null).order("number").range(a, b), 500);
+    } catch {
+      return { error: "Caliber couldn't check the book for this serial just now, so nothing was saved. Try again in a moment." };
+    }
     const same = onHand.filter((e) => e.serial.trim().toUpperCase() === d.serial.toUpperCase());
     const dup = same.find((e) => e.manufacturer.trim().toLowerCase() === d.manufacturer.toLowerCase()) ?? same[0];
     if (dup) {

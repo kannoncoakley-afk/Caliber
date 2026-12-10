@@ -7,6 +7,7 @@ import { OPEN_STATUSES, TICKET_CATEGORY_LABEL, TICKET_STATUS_LABEL, daysWaiting,
 import { hasUpdate4, type WorkTicket } from "@/lib/types";
 import { StaffHeader } from "@/components/StaffHeader";
 import { Update4Notice } from "@/components/Update4Notice";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Tickets" };
 export const dynamic = "force-dynamic";
@@ -21,8 +22,9 @@ export default async function Tickets({ searchParams }: { searchParams: Promise<
   }
   const today = localDate(store.timezone);
   const since = new Date(Date.now() - 120 * 86_400_000).toISOString();
-  const { data } = await db.from("work_tickets").select("*").eq("store_id", s)
+  const { data, error } = await db.from("work_tickets").select("*").eq("store_id", s)
     .or(`status.in.(open,in_progress,waiting_parts,ready),updated_at.gte.${since}`).order("received_at", { ascending: false }).limit(1000);
+  if (error) throw new ReadError();
   const all = (data ?? []) as WorkTicket[];
   const { data: team } = await db.rpc("store_team", { p_store: s });
   const who = new Map(((team ?? []) as { user_id: string; email: string }[]).map((m) => [m.user_id, m.email]));

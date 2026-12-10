@@ -19,7 +19,7 @@ itself in from that work: the pickup and the service return write where each fir
 | Customer tracking page and pickup times | `src/app/t/[token]` (unguessable link) |
 | Find anything: one search box on every staff page for customers (name, email, phone or its last four digits), firearms and items (serial, make, model, UPC, SKU), tracking numbers and record numbers (#57), across transfers, service tickets, inventory and the bound book, old records included; a scanned code that matches one record opens it; typing a page's name ("team", "new ticket") offers it | `src/app/dashboard/search`, `src/lib/search.ts`, `src/lib/search-data.ts` |
 | Staff header: the search box, a store menu (switch store, Import, Team, Settings, Security, sign out) and the daily sections as tabs; on a phone it stays three short rows. Menus close on a click outside or Escape, and "/" jumps to search | `src/components/StaffHeader.tsx`, `src/components/HeaderKeys.tsx` |
-| Dealer dashboard: check-in by scan, filters, search, pickup booking, counter checklist, reminders, cancel. Any transfer opens at the top of the desk from search, the activity log or its bound book line, and stays open after you work on it | `src/app/dashboard` |
+| Dealer dashboard: check-in by scan, filters, search, pickup booking, counter checklist, reminders, cancel. Every open transfer is on the desk however many there are or however old, with those finished in the last 90 days. Any transfer opens at the top of the desk from search, the activity log or its bound book line, and stays open after you work on it | `src/app/dashboard` |
 | Store settings: text name, ship-to details, fee, storage days, time zone, pickup hours | `src/app/dashboard/settings` |
 | CSV export of all transfers and service tickets, for owners and managers | `src/app/dashboard/export`, `src/app/dashboard/tickets/export` |
 | Walk-in transfers entered by staff | `src/app/dashboard/new` |
@@ -45,6 +45,7 @@ itself in from that work: the pickup and the service return write where each fir
 | Auto sign-out after a store-chosen idle time | `src/components/IdleGuard.tsx` |
 | Install as an app: one click in Chrome and Edge, the steps on iPhone, iPad and Mac Safari, taskbar shortcuts, and a plain page when the internet is down | `src/components/InstallApp.tsx`, `src/lib/install.ts`, `src/app/manifest.ts`, `public/sw.js`, `public/offline.html` |
 | Security headers, Content-Security-Policy, sign-in rate limits, security contact file | `next.config.ts`, `src/app/login/actions.ts`, `src/app/.well-known/security.txt` |
+| A plain error page with Try again when a page can't be loaded, in place of an empty list or "Page not found" | `src/app/error.tsx`, `src/lib/supabase/paged.ts` |
 | Electronic bound book (A&D record), turned on by the owner: lines filled in from transfers, service tickets and stock; the pickup and the service return record where the firearm went; a to-do list with ATF's deadlines over the store's business days; multiple handgun sale (Form 3310.4) alerts; linking a line brought forward from paper to its order; corrections that keep the original; search, print for ATF, a corrections report and the daily download | `src/app/dashboard/book`, `src/lib/book.ts`, `src/lib/book-data.ts`, `src/app/dashboard/settings/BookSection.tsx` |
 | Demo stores for sales visits and staff training: weeks of sample orders, service tickets, stock and messages dated from today; never sends texts or emails; refill or delete from Settings | `src/lib/demo.ts`, `src/lib/demo-store.ts`, `src/app/dashboard/demo`, `src/app/dashboard/settings/DemoSection.tsx` |
 | Import ("bring in your records"): firearms on hand into the bound book (brought forward) and inventory, tied together, and other stock into inventory, from Excel or CSV files made by a paper book, another program or a spreadsheet; every row checked before anything is written; nothing added twice; a close-out list for the old book, a report, and undo for stock | `src/app/dashboard/import`, `src/lib/import`, `src/lib/import-data.ts` |
@@ -103,6 +104,13 @@ itself in from that work: the pickup and the service return write where each fir
   booking page, the order page, or staff recording that they agreed). The exact words they
   agreed to, when and where are saved with the order, and opting out stops texts at once.
   Carriers check this wording: change it only in `src/lib/consent.ts`.
+- **Never a partial list.** If Caliber can't read everything a page or download needs (a dropped
+  connection, a database timeout), it says so and offers Try again. It never shows an empty or
+  short list, a short bound book, a partial CSV or "Page not found" in its place, and a failed
+  download isn't counted as the day's copy of the book. Pickups, service returns and stock sales
+  that write the bound book stop with a plain message, and change nothing, when the book can't be
+  checked. Lookups by a list of records go 50 at a time, so a busy desk never sends a request too
+  long to deliver. A failed lookup of the store you belong to never sends you to set up a new store.
 - **Terms on record.** Each store keeps the Terms version its owner accepted, when, and by whom.
   Bump `TERMS_VERSION` in `src/lib/legal.ts` when the Terms change; owners then accept again from the desk.
 

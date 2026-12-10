@@ -7,6 +7,7 @@ import { loadBookTodos, loadMultipleSales, teamEmails } from "@/lib/book-data";
 import { hasUpdate6, type AuditRow, type BookCorrection, type BookEntry } from "@/lib/types";
 import { StaffHeader } from "@/components/StaffHeader";
 import { DbUpdateNotice } from "@/components/DbUpdateNotice";
+import { ReadError, readFailed } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Bound book" };
 export const dynamic = "force-dynamic";
@@ -38,13 +39,14 @@ export default async function Book({ searchParams }: {
   if (status === "disposed") query = query.not("disposed_on", "is", null);
   const filter = q ? searchFilter(q) : null;
   if (filter) query = query.or(filter);
-  const [{ data, count }, onHand, total, todos, multi] = await Promise.all([
+  const [{ data, count, error }, onHand, total, todos, multi] = await Promise.all([
     query.order("number", { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1),
     db.from("book_entries").select("id", { count: "exact", head: true }).eq("store_id", s).is("disposed_on", null),
     db.from("book_entries").select("id", { count: "exact", head: true }).eq("store_id", s),
     loadBookTodos(db, store),
     loadMultipleSales(db, store),
   ]);
+  if (readFailed(error) || onHand.error || total.error) throw new ReadError();
   const lines = (data ?? []) as BookEntry[];
   const ids = lines.map((l) => l.id);
   const { data: cs } = ids.length ? await db.from("book_corrections").select("id, entry_id, before").in("entry_id", ids) : { data: [] };

@@ -16,6 +16,7 @@ import { DISPOSED_KIND_SHORT } from "@/lib/book";
 import { StaffHeader } from "@/components/StaffHeader";
 import { Update4Notice } from "@/components/Update4Notice";
 import { addTicketNote, cancelTicket, markLogged, remindTicket, returnTicket, saveTicketDetails, setTicketStatus, ticketTexts, addTicketPart } from "../actions";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Service ticket" };
 export const dynamic = "force-dynamic";
@@ -36,7 +37,8 @@ export default async function TicketPage({ params, searchParams }: {
   const s = store.id;
   if (!hasUpdate4(store)) return (<><StaffHeader ctx={ctx} current="tickets" /><main><Update4Notice what="Service tickets" /></main></>);
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const { data: t } = await db.from("work_tickets").select("*").eq("id", id).eq("store_id", s).maybeSingle<WorkTicket>();
+  const { data: t, error } = await db.from("work_tickets").select("*").eq("id", id).eq("store_id", s).maybeSingle<WorkTicket>();
+  if (error) throw new ReadError();
   if (!t) notFound();
   const bookOn = hasUpdate6(store) && !!store.book_enabled;
   const [{ data: ev }, { data: team }, { data: parts }, { data: notices }, lines] = await Promise.all([

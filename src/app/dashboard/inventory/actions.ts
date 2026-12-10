@@ -8,6 +8,7 @@ import { localDate } from "@/lib/dates";
 import { ADJUST_REASONS, checkItem, signedDelta, type ItemFields } from "@/lib/inventory";
 import { hasUpdate4, hasUpdate6, type BookEntry, type DisposedKind, type InventoryItem, type MoveReason, type Store } from "@/lib/types";
 import { linesFor } from "@/lib/book-data";
+import { ReadError } from "@/lib/supabase/paged";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const bookOn = (store: Store) => hasUpdate6(store) && !!store.book_enabled;
@@ -16,8 +17,9 @@ const bookOn = (store: Store) => hasUpdate6(store) && !!store.book_enabled;
 async function openLineFor(db: SupabaseClient, store: Store, item: Pick<InventoryItem, "id" | "serial">): Promise<BookEntry | null> {
   const linked = (await linesFor(db, store.id, "item_id", [item.id])).find((l) => !l.disposed_on);
   if (linked || !item.serial) return linked ?? null;
-  const { data } = await db.from("book_entries").select("*").eq("store_id", store.id).is("disposed_on", null)
+  const { data, error } = await db.from("book_entries").select("*").eq("store_id", store.id).is("disposed_on", null)
     .is("item_id", null).ilike("serial", item.serial.replace(/[\\%_]/g, "\\$&")).limit(2);
+  if (error) throw new ReadError(); // "no line" would let the firearm leave stock without its disposition
   return data?.length === 1 ? (data[0] as BookEntry) : null;
 }
 
@@ -108,12 +110,23 @@ export async function adjustStock(storeId: string, id: string, form: FormData) {
   const lostMsg = "Recorded as lost or stolen. Report it to ATF within 48 hours and to local police.";
   if (delta! < 0 && bookOn(store)) {
     // A firearm that left stock: go on to record where it went, on its line in the book.
-    const { data: item } = await db.from("inventory_items").select("id, kind, serial, quantity").eq("id", id).eq("store_id", store.id)
+    const { data: item, error: itemError } = await db.from("inventory_items").select("id, kind, serial, quantity").eq("id", id).eq("store_id", store.id)
       .maybeSingle<Pick<InventoryItem, "id" | "kind" | "serial" | "quantity">>();
-    const line = item?.kind === "firearm" && item.quantity === 0 ? await openLineFor(db, store, item) : null;
+    let line: BookEntry | null = null;
+    let unchecked = !!itemError;
+    if (item?.kind === "firearm" && item.quantity === 0) {
+      try {
+        line = await openLineFor(db, store, item);
+      } catch {
+        unchecked = true;
+      }
+    }
     if (line) {
       go(`/dashboard/book/${line.id}?store=${store.id}${BOOK_KIND[reason] ? `&kind=${BOOK_KIND[reason]}` : ""}#dispose`,
         `${reason === "lost_stolen" ? lostMsg : "Stock updated."} Now record where it went in the bound book (line ${line.number}).`);
+    }
+    if (unchecked) {
+      go(page, `${reason === "lost_stolen" ? lostMsg : "Stock updated."} Caliber couldn't open the bound book just now: if this is a firearm, find its line in the bound book and record where it went.`, "error");
     }
   }
   go(page, reason === "lost_stolen" ? `${lostMsg} See the steps below.` : "Stock updated.");

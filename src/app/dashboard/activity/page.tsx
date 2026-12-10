@@ -4,6 +4,7 @@ import { canManage, staffContext } from "@/lib/staff";
 import { ACTIVITY_FILTERS, describeActivity, type ActivityCategory } from "@/lib/activity";
 import type { AuditRow } from "@/lib/types";
 import { StaffHeader } from "@/components/StaffHeader";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Activity" };
 export const dynamic = "force-dynamic";
@@ -29,7 +30,8 @@ export default async function Activity({ searchParams }: { searchParams: Promise
 
   let q = db.from("audit_log").select("id, transfer_id, actor, action, detail, at").eq("store_id", s);
   if (f) q = q.or(ACTIVITY_FILTERS[f].prefixes.map((p) => `action.like.${p}*`).join(","));
-  const { data } = await q.order("at", { ascending: false }).order("id", { ascending: false }).range(page * PAGE, page * PAGE + PAGE);
+  const { data, error } = await q.order("at", { ascending: false }).order("id", { ascending: false }).range(page * PAGE, page * PAGE + PAGE);
+  if (error) throw new ReadError();
   const rows = (data ?? []) as AuditRow[];
   const more = rows.length > PAGE;
   const shown = rows.slice(0, PAGE);

@@ -1,6 +1,7 @@
 import { canManage, staffContext } from "@/lib/staff";
 import { describeActivity } from "@/lib/activity";
 import { toCsv } from "@/lib/csv";
+import { allRows, downloadFailed } from "@/lib/supabase/paged";
 import type { AuditRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -9,12 +10,12 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const { db, store, role } = await staffContext(new URL(req.url).searchParams.get("store") ?? undefined);
   if (!canManage(role)) return new Response("Only owners and managers can export the activity log.\n", { status: 403 });
-  const rows: AuditRow[] = [];
-  for (let from = 0; from < 50_000; from += 1000) {
-    const { data } = await db.from("audit_log").select("id, transfer_id, actor, action, detail, at")
-      .eq("store_id", store.id).order("at", { ascending: false }).order("id", { ascending: false }).range(from, from + 999);
-    rows.push(...((data ?? []) as AuditRow[]));
-    if (!data || data.length < 1000) break;
+  let rows: AuditRow[];
+  try {
+    rows = await allRows<AuditRow>((a, b) => db.from("audit_log").select("id, transfer_id, actor, action, detail, at")
+      .eq("store_id", store.id).order("at", { ascending: false }).order("id", { ascending: false }).range(a, b), 50);
+  } catch {
+    return downloadFailed();
   }
   const { data: team } = await db.rpc("store_team", { p_store: store.id });
   const who = new Map(((team ?? []) as { user_id: string; email: string }[]).map((m) => [m.user_id, m.email]));

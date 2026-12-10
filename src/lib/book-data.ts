@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { allRows } from "@/lib/supabase/paged";
+import { ReadError, allRows, rowsIn } from "@/lib/supabase/paged";
 import { addDays, formatDay, localDate } from "@/lib/dates";
 import {
   bookTodos, isHandgunType, multipleHandgunSales, openWeekdays,
@@ -76,18 +76,18 @@ export async function teamEmails(db: SupabaseClient, storeId: string): Promise<M
   return new Map(((data ?? []) as { user_id: string; email: string }[]).map((m) => [m.user_id, m.email]));
 }
 
-/** The book's lines tied to these orders, tickets or items (in batches, so long lists still fit in a request). */
+/**
+ * The book's lines tied to these orders, tickets or items (in batches, so long lists still fit in
+ * a request). Throws ReadError if they can't be read: "no lines" would wrongly say a firearm isn't
+ * in the book, and a pickup, return or sale could then skip writing its disposition.
+ */
 export async function linesFor(
   db: SupabaseClient, storeId: string, key: "transfer_id" | "ticket_id" | "item_id", ids: string[], columns = "*",
 ): Promise<BookEntry[]> {
-  const unique = [...new Set(ids)];
-  const batches: string[][] = [];
-  for (let i = 0; i < unique.length; i += 100) batches.push(unique.slice(i, i + 100));
-  const found = await Promise.all(batches.map(async (batch) => {
-    const { data } = await db.from("book_entries").select(columns).eq("store_id", storeId).in(key, batch).order("number").limit(1000);
-    return (data ?? []) as unknown as BookEntry[];
-  }));
-  return found.flat().sort((a, b) => a.number - b.number);
+  const found = await rowsIn<BookEntry>(ids, (batch) =>
+    db.from("book_entries").select(columns).eq("store_id", storeId).in(key, batch).order("number").limit(1000));
+  if (!found) throw new ReadError();
+  return found.sort((a, b) => a.number - b.number);
 }
 
 /** Every line of the book, in order (for printing and downloads). */

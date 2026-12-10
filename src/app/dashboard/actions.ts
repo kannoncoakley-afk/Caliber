@@ -145,7 +145,12 @@ export async function counter(storeId: string, id: string, form: FormData) {
 async function pickupForBook(ctx: Ctx, form: FormData, today: string): Promise<{ lines: BookEntry[]; sale: DispositionFields } | null> {
   if (!bookOn(ctx.store)) return null;
   const n = ctx.t.number;
-  const lines = await linesFor(ctx.db, ctx.store.id, "transfer_id", [ctx.t.id]);
+  let lines: BookEntry[];
+  try {
+    lines = await linesFor(ctx.db, ctx.store.id, "transfer_id", [ctx.t.id]);
+  } catch {
+    return back(ctx, `Order #${n}: Caliber couldn't check the bound book just now, so the pickup wasn't completed. Try again in a moment.`);
+  }
   if (lines.length === 0) {
     return back(ctx, `Order #${n} isn't in the bound book yet. Open the order, choose "Log in bound book", then complete the pickup.`);
   }
@@ -169,9 +174,18 @@ async function pickupForBook(ctx: Ctx, form: FormData, today: string): Promise<{
 export async function cancelTransfer(storeId: string, id: string) {
   const ctx = await load(storeId, id);
   await update(ctx, { status: "cancelled" });
-  const open = bookOn(ctx.store) ? (await linesFor(ctx.db, ctx.store.id, "transfer_id", [ctx.t.id])).filter((l) => !l.disposed_on) : [];
+  let open: BookEntry[] = [];
+  let unchecked = false;
+  if (bookOn(ctx.store)) {
+    try {
+      open = (await linesFor(ctx.db, ctx.store.id, "transfer_id", [ctx.t.id])).filter((l) => !l.disposed_on);
+    } catch {
+      unchecked = true;
+    }
+  }
   back(ctx, `Order #${ctx.t.number} cancelled.` + (open.length
     ? ` Its firearm is still on hand in the bound book (line ${open.map((l) => l.number).join(", ")}). When it leaves, such as back to the seller, record where it went from the bound book.`
+    : unchecked ? " Caliber couldn't check the bound book just now. If its firearm is in the book, record where it goes from its line when it leaves."
     : ""));
 }
 

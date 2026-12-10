@@ -7,6 +7,7 @@ import { formatUsPhone } from "@/lib/phone";
 import { TICKET_CATEGORY_LABEL } from "@/lib/tickets";
 import { hasUpdate4, type WorkTicket } from "@/lib/types";
 import { PrintButton } from "@/components/PrintButton";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Ticket tag" };
 export const dynamic = "force-dynamic";
@@ -17,7 +18,8 @@ export default async function TicketTag({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const { db, store } = await staffContext(sp.store);
   if (!hasUpdate4(store) || !/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const { data: t } = await db.from("work_tickets").select("*").eq("id", id).eq("store_id", store.id).maybeSingle<WorkTicket>();
+  const { data: t, error } = await db.from("work_tickets").select("*").eq("id", id).eq("store_id", store.id).maybeSingle<WorkTicket>();
+  if (error) throw new ReadError();
   if (!t) notFound();
   const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: store.timezone, month: "short", day: "numeric", year: "numeric" }).format(new Date(iso));
   return (

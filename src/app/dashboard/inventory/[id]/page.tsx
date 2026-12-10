@@ -12,6 +12,7 @@ import { StaffHeader } from "@/components/StaffHeader";
 import { Update4Notice } from "@/components/Update4Notice";
 import { adjustStock, setArchived, setCount, updateItem } from "../actions";
 import { ItemFields, NotBoundBook } from "../ItemFields";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Item" };
 export const dynamic = "force-dynamic";
@@ -26,7 +27,8 @@ export default async function ItemPage({ params, searchParams }: {
   const s = store.id;
   if (!hasUpdate4(store)) return (<><StaffHeader ctx={ctx} current="inventory" /><main><Update4Notice what="Inventory" /></main></>);
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const { data: item } = await db.from("inventory_items").select("*").eq("id", id).eq("store_id", s).maybeSingle<InventoryItem>();
+  const { data: item, error } = await db.from("inventory_items").select("*").eq("id", id).eq("store_id", s).maybeSingle<InventoryItem>();
+  if (error) throw new ReadError();
   if (!item) notFound();
   const { data: moveRows } = await db.from("inventory_moves").select("*").eq("item_id", id).order("at", { ascending: false }).limit(200);
   const moves = (moveRows ?? []) as InventoryMove[];
@@ -44,8 +46,9 @@ export default async function ItemPage({ params, searchParams }: {
   // Its lines in the book: tied to this item, or else an on-hand line with the same serial.
   let lines: BookEntry[] = bookOn ? await linesFor(db, s, "item_id", [item.id]) : [];
   if (bookOn && lines.length === 0 && item.serial) {
-    const { data } = await db.from("book_entries").select("*").eq("store_id", s).is("disposed_on", null)
+    const { data, error: lineError } = await db.from("book_entries").select("*").eq("store_id", s).is("disposed_on", null)
       .ilike("serial", item.serial.replace(/[\\%_]/g, "\\$&")).limit(5);
+    if (lineError) throw new ReadError();
     lines = (data ?? []) as BookEntry[];
   }
   const openLine = lines.find((l) => !l.disposed_on);

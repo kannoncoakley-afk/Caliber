@@ -180,7 +180,12 @@ export async function returnTicket(storeId: string, id: string, form: FormData) 
 /** The ticket's open lines and their returns, checked before the ticket closes. */
 async function returnForBook(ctx: Ctx): Promise<{ line: BookEntry; ret: DispositionFields }[]> {
   if (!bookOn(ctx.store) || !ctx.t.is_firearm) return [];
-  const lines = await linesFor(ctx.db, ctx.store.id, "ticket_id", [ctx.t.id]);
+  let lines: BookEntry[];
+  try {
+    lines = await linesFor(ctx.db, ctx.store.id, "ticket_id", [ctx.t.id]);
+  } catch {
+    return go(ctx.page, "Caliber couldn't check the bound book just now, so the ticket wasn't closed. Try again in a moment.", "error");
+  }
   if (lines.length === 0 && keptOvernight(ctx.t, ctx.store.timezone)) {
     return go(ctx.page, "This firearm was kept overnight, so it must be in the bound book before it goes back. Log it in the bound book, then return it.", "error");
   }
@@ -207,9 +212,18 @@ export async function cancelTicket(storeId: string, id: string) {
   const ctx = await loadTicket(storeId, id);
   if (isClosed(ctx.t.status)) go(ctx.page, "This ticket is already closed.", "error");
   const t = await save(ctx, { status: "cancelled" });
-  const open = bookOn(ctx.store) && t.is_firearm ? (await linesFor(ctx.db, ctx.store.id, "ticket_id", [t.id])).filter((l) => !l.disposed_on) : [];
+  let open: BookEntry[] = [];
+  let unchecked = false;
+  if (bookOn(ctx.store) && t.is_firearm) {
+    try {
+      open = (await linesFor(ctx.db, ctx.store.id, "ticket_id", [t.id])).filter((l) => !l.disposed_on);
+    } catch {
+      unchecked = true;
+    }
+  }
   go(ctx.page, `Ticket #${t.number} cancelled.` + (open.length
     ? ` Its firearm is still on hand in the bound book (line ${open.map((l) => l.number).join(", ")}). When it goes back, record the return from the bound book.`
+    : unchecked ? " Caliber couldn't check the bound book just now. If its firearm is in the book, record the return from its line when it goes back."
     : ""));
 }
 

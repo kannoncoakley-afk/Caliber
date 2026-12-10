@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { sessionAal } from "@/lib/security";
 import type { Role, Store } from "@/lib/types";
+import { ReadError } from "@/lib/supabase/paged";
 
 /**
  * The signed-in person and their two-step sign-in state, with no store check.
@@ -29,7 +30,9 @@ export async function staffContext(storeId?: string) {
   const acct = await accountContext();
   const { db, user, aal, hasTwoStep } = acct;
   if (hasTwoStep && aal !== "aal2") redirect("/login/verify");
-  const { data: members } = await db.from("store_members").select("store_id, role, stores(*)").eq("user_id", user.id);
+  const { data: members, error: membersError } = await db.from("store_members").select("store_id, role, stores(*)").eq("user_id", user.id);
+  // A failed lookup isn't "no stores": that would send an owner off to set up a second store.
+  if (membersError) throw new ReadError();
   const all = (members ?? []).map((m) => ({ id: m.store_id as string, role: m.role as Role, store: m.stores as unknown as Store | null }));
   if (all.length === 0) redirect("/setup");
   // Real stores first, so a store's desk opens by default rather than a demo store's.

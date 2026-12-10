@@ -13,6 +13,7 @@ import { StaffHeader } from "@/components/StaffHeader";
 import { KeepForm } from "@/components/KeepForm";
 import { DisposeFields } from "../BookFields";
 import { correctLine, disposeLine } from "../actions";
+import { ReadError } from "@/lib/supabase/paged";
 
 export const metadata: Metadata = { title: "Bound book line" };
 export const dynamic = "force-dynamic";
@@ -28,7 +29,8 @@ export default async function Line({ params, searchParams }: {
   const { db, store, role } = ctx;
   const s = store.id;
   if (!hasUpdate6(store) || !/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const { data: current } = await db.from("book_entries").select("*").eq("id", id).eq("store_id", s).maybeSingle<BookEntry>();
+  const { data: current, error } = await db.from("book_entries").select("*").eq("id", id).eq("store_id", s).maybeSingle<BookEntry>();
+  if (error) throw new ReadError();
   if (!current) notFound();
   const { data: cs } = await db.from("book_corrections").select("*").eq("entry_id", id).order("id");
   const corrections = (cs ?? []) as BookCorrection[];

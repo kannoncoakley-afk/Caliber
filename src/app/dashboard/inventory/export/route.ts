@@ -1,5 +1,6 @@
 import { staffContext } from "@/lib/staff";
 import { toCsv } from "@/lib/csv";
+import { allRows, downloadFailed } from "@/lib/supabase/paged";
 import { hasUpdate4, type InventoryItem } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -12,11 +13,12 @@ const COLS: (keyof InventoryItem)[] = [
 export async function GET(req: Request) {
   const { db, store } = await staffContext(new URL(req.url).searchParams.get("store") ?? undefined);
   if (!hasUpdate4(store)) return new Response("Run database update 0004 first.\n", { status: 409 });
-  const out: InventoryItem[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data } = await db.from("inventory_items").select("*").eq("store_id", store.id).order("name").range(from, from + 999);
-    out.push(...((data ?? []) as InventoryItem[]));
-    if (!data || data.length < 1000) break;
+  let out: InventoryItem[];
+  try {
+    out = await allRows<InventoryItem>((a, b) =>
+      db.from("inventory_items").select("*").eq("store_id", store.id).order("name").order("id").range(a, b), 500);
+  } catch {
+    return downloadFailed();
   }
   const body = toCsv(COLS as string[], out.map((i) => COLS.map((c) => i[c] as unknown)));
   return new Response(body, {
