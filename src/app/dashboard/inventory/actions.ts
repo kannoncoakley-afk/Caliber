@@ -4,9 +4,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { staffContext } from "@/lib/staff";
 import { parseCents } from "@/lib/money";
-import { isDateString, localDate } from "@/lib/dates";
-import { ITEM_KINDS, ADJUST_REASONS, signedDelta } from "@/lib/inventory";
-import { hasUpdate4, hasUpdate6, type BookEntry, type DisposedKind, type InventoryItem, type ItemKind, type MoveReason, type Store } from "@/lib/types";
+import { localDate } from "@/lib/dates";
+import { ADJUST_REASONS, checkItem, signedDelta, type ItemFields } from "@/lib/inventory";
+import { hasUpdate4, hasUpdate6, type BookEntry, type DisposedKind, type InventoryItem, type MoveReason, type Store } from "@/lib/types";
 import { linesFor } from "@/lib/book-data";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -32,44 +32,25 @@ const go = (path: string, msg: string, key: "msg" | "error" = "msg"): never => {
   redirect(`${base}${base.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(msg)}${hash ? `#${hash}` : ""}`);
 };
 
-const opt = (form: FormData, name: string, max: number) => {
-  const v = String(form.get(name) ?? "").trim();
-  return v ? v.slice(0, max) : null;
-};
 const whole = (v: FormDataEntryValue | null) => {
   const s = String(v ?? "").trim();
   return s === "" ? null : /^\d{1,6}$/.test(s) ? Number(s) : NaN;
 };
 
-type ItemFields = Omit<InventoryItem, "id" | "store_id" | "quantity" | "archived" | "created_at" | "updated_at">;
-
 /** Reads and checks the item form. Returns the fields or the first problem. */
 function readItem(form: FormData, today: string): { data: ItemFields } | { error: string } {
-  const kind = String(form.get("kind") ?? "") as ItemKind;
-  if (!ITEM_KINDS.includes(kind)) return { error: "Pick what kind of item this is." };
-  const name = String(form.get("name") ?? "").trim();
-  if (name.length < 2 || name.length > 160) return { error: "Give the item a name (2 to 160 characters)." };
-  const upc = (opt(form, "upc", 20) ?? "").replace(/\s/g, "") || null;
-  if (upc && !/^\d{6,14}$/.test(upc)) return { error: "A UPC is 6 to 14 digits. Scan it or leave it blank." };
-  const serial = opt(form, "serial", 60);
-  if (kind === "firearm" && !serial) return { error: "A firearm needs its serial number." };
   const cost = parseCents(form.get("cost"));
   const price = parseCents(form.get("price"));
   if (cost === undefined || price === undefined) return { error: "Check the cost and price: numbers like 24.99." };
   const reorder = whole(form.get("reorder_point"));
   if (Number.isNaN(reorder)) return { error: "The reorder point is a whole number, or blank." };
-  const received = String(form.get("received_on") ?? "").trim() || today;
-  if (!isDateString(received) || received > today) return { error: "Check the date received. It can't be in the future." };
-  const condition = form.get("condition") === "used" ? "used" : "new";
-  return {
-    data: {
-      kind, name, condition, upc, serial,
-      brand: opt(form, "brand", 80), model: opt(form, "model", 80), caliber: opt(form, "caliber", 40),
-      sku: opt(form, "sku", 40), location: opt(form, "location", 60),
-      cost_cents: cost, price_cents: price, reorder_point: reorder, received_on: received,
-      notes: opt(form, "notes", 2000),
-    },
-  };
+  const text = (k: string) => (form.has(k) ? String(form.get(k)) : null);
+  const r = checkItem({
+    kind: text("kind"), name: text("name"), brand: text("brand"), model: text("model"), caliber: text("caliber"),
+    serial: text("serial"), sku: text("sku"), upc: text("upc"), condition: text("condition"), location: text("location"),
+    cost_cents: cost, price_cents: price, reorder_point: reorder, received_on: text("received_on"), notes: text("notes"),
+  }, today);
+  return "error" in r ? { error: r.error } : r;
 }
 
 const friendly = (message: string | undefined, code?: string) =>
@@ -158,6 +139,10 @@ export async function setCount(storeId: string, id: string, form: FormData) {
 
 export async function setArchived(storeId: string, id: string, archived: boolean) {
   const { db, store } = await staffContext(storeId);
-  await db.from("inventory_items").update({ archived }).eq("id", id).eq("store_id", store.id);
-  go(`/dashboard/inventory/${id}?store=${store.id}`, archived ? "Archived. It no longer shows in the main list." : "Restored to the main list.");
+  const { error } = await db.from("inventory_items").update({ archived }).eq("id", id).eq("store_id", store.id);
+  // An archived item gives up its SKU, so another item may have taken it since.
+  const msg = !error ? (archived ? "Archived. It no longer shows in the main list." : "Restored to the main list.")
+    : error.code === "23505" ? "Not restored: another item now has this item's SKU. Edit this item's SKU first (or the other item's), then restore it."
+    : archived ? "Could not archive the item. Try again." : "Could not restore the item. Try again.";
+  go(`/dashboard/inventory/${id}?store=${store.id}`, msg);
 }

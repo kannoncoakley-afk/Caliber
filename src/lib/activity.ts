@@ -14,8 +14,8 @@ export type ActivityCategory = "transfers" | "tickets" | "inventory" | "book" | 
 export const ACTIVITY_FILTERS: Record<ActivityCategory, { label: string; prefixes: string[] }> = {
   transfers: { label: "Transfers", prefixes: ["transfer."] },
   tickets: { label: "Tickets", prefixes: ["ticket."] },
-  inventory: { label: "Inventory", prefixes: ["item."] },
-  book: { label: "Bound book", prefixes: ["book."] },
+  inventory: { label: "Inventory", prefixes: ["item.", "import."] },
+  book: { label: "Bound book", prefixes: ["book.", "import."] },
   team: { label: "Team", prefixes: ["member.", "invite."] },
   settings: { label: "Settings", prefixes: ["store."] },
   signins: { label: "Sign-ins", prefixes: ["auth."] },
@@ -32,6 +32,10 @@ const STORE_FIELDS: Record<string, string> = {
 const label = (map: Record<string, string>, v: unknown) => (typeof v === "string" ? map[v] ?? v : "");
 const text = (v: unknown) => (v == null ? "" : String(v));
 const cents = (v: unknown) => (typeof v === "number" ? formatMoney(v) : "none");
+const count = (v: unknown, noun: string) => {
+  const x = Number(v ?? 0);
+  return `${Number.isFinite(x) ? x.toLocaleString("en-US") : "?"} ${noun}${x === 1 ? "" : "s"}`;
+};
 
 function storeChanges(changes: Record<string, unknown>): string[] {
   const out: string[] = [];
@@ -98,7 +102,7 @@ export function describeActivity(row: Pick<AuditRow, "action" | "detail">, trans
     case "item.lost_stolen":
       return alert(`Lost or stolen: ${text(d.name)}${d.serial ? `, serial ${text(d.serial)}` : ""}`);
     case "book.entered":
-      return ok(`Bound book line ${n}: received ${text(d.manufacturer)} ${text(d.model)}, serial ${text(d.serial)}, from ${text(d.from)}${d.brought_forward ? " (brought forward from the paper book)" : ""}`);
+      return ok(`Bound book line ${n}: received ${text(d.manufacturer)} ${text(d.model)}, serial ${text(d.serial)}, from ${text(d.from)}${d.brought_forward ? " (brought forward from the old book)" : ""}`);
     case "book.disposed": {
       const kind = text(d.kind);
       const what = kind === "sale" ? `sold to ${text(d.to)}` : kind === "licensee" ? `transferred to ${text(d.to)}`
@@ -116,6 +120,24 @@ export function describeActivity(row: Pick<AuditRow, "action" | "detail">, trans
       const to = d.to === "ticket" ? "service ticket" : d.to === "item" ? "an inventory item" : "transfer";
       return ok(`Linked bound book line ${text(d.number)} (serial ${text(d.serial)}) to ${to}${d.target_number != null ? ` #${text(d.target_number)}` : ""}`);
     }
+    case "import.started": {
+      const what = d.kind === "stock" ? "other stock into inventory"
+        : `firearms into ${d.to_book && d.to_inventory ? "the bound book and inventory" : d.to_book ? "the bound book" : "inventory"}`;
+      return ok(`Started import #${n}: ${what}${d.file ? ` from ${text(d.file)}` : ""} (${count(d.rows, "row")})`);
+    }
+    case "import.finished": {
+      const range = d.first_line != null && d.last_line != null
+        ? (d.first_line === d.last_line ? ` (line ${text(d.first_line)})` : ` (lines ${text(d.first_line)} to ${text(d.last_line)})`) : "";
+      const parts = [
+        Number(d.lines) > 0 ? `${count(d.lines, "bound book line")} written${range}` : "",
+        Number(d.items) > 0 ? `${count(d.items, "item")} added to inventory` : "",
+        Number(d.skipped) > 0 ? `${text(d.skipped)} left out` : "",
+        Number(d.problems) > 0 ? `${text(d.problems)} to fix in the file` : "",
+      ].filter(Boolean);
+      return ok(`Import #${n} finished: ${parts.length ? parts.join(", ") : "nothing added"}`);
+    }
+    case "import.undone":
+      return alert(`Undid import #${n}: ${count(d.archived, "item")} archived${Number(d.kept) > 0 ? `, ${text(d.kept)} kept (sold or changed since)` : ""}`);
     case "book.downloaded":
       return ok(`Downloaded a copy of the bound book (${text(d.rows)} lines)`);
     case "member.added":

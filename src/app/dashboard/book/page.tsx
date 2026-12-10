@@ -90,6 +90,7 @@ export default async function Book({ searchParams }: {
               {store.book_enabled && <Link className="btn" href={`/dashboard/book/new?store=${s}&back=book`}>Log a firearm</Link>}
               <Link className="btn alt" href={printLink}>Print for ATF</Link>
               {canManage(role) && <a className="btn alt" href={`/dashboard/book/export?store=${s}`}>Download a copy</a>}
+              {store.book_enabled && canManage(role) && <Link className="btn alt" href={`/dashboard/import?store=${s}`}>Bring forward from a file</Link>}
               <Link className="btn alt" href={`/dashboard/book/print?store=${s}&view=corrections`}>Corrections</Link>
             </div>
           </div>
@@ -107,6 +108,17 @@ export default async function Book({ searchParams }: {
             <h2>Caliber isn&apos;t your bound book yet</h2>
             <p>When it is, every firearm you receive gets a line here, filled in from the order, ticket or inventory item. Pickups record the disposition. Caliber shows what still needs logging and what&apos;s late, flags possible multiple handgun sales, and prints the book in ATF&apos;s layout whenever you&apos;re asked.</p>
             <p>{role === "owner" ? <Link href={`/dashboard/settings?store=${s}#book`}>Read what switching means, and turn it on in Settings</Link> : "The store's owner can turn it on in Settings."}</p>
+          </div>
+        )}
+
+        {store.book_enabled && canManage(role) && (total.count ?? 0) === 0 && (
+          <div className="card stack tight" style={{ marginTop: 16 }}>
+            <h2>Bring forward what&apos;s on hand</h2>
+            <p>Each firearm still on hand in your old book gets a line here, brought forward with its original date received and where it came from. If they&apos;re in a spreadsheet, or your old program can export them, bring them all forward in one go: Caliber checks every row first and adds them to inventory too.</p>
+            <div className="row">
+              <Link className="btn" href={`/dashboard/import?store=${s}`}>Import a file</Link>
+              <Link className="btn alt" href={`/dashboard/book/new?store=${s}&back=book`}>Log them one at a time</Link>
+            </div>
           </div>
         )}
 
@@ -166,7 +178,7 @@ export default async function Book({ searchParams }: {
         {q && <p className="muted">{count ?? 0} line{count === 1 ? "" : "s"} matching &ldquo;{q}&rdquo;. <Link href={`/dashboard/book?store=${s}`}>Clear</Link></p>}
 
         {shown.length === 0 ? (
-          <p className="muted">{q ? "No lines match." : store.book_enabled ? "No lines yet. Log the first firearm you receive, or bring forward what's on hand from your paper book." : "No lines."}</p>
+          <p className="muted">{q ? "No lines match." : store.book_enabled ? "No lines yet. Log the first firearm you receive, or bring forward what's on hand from your old book." : "No lines."}</p>
         ) : (
           <div className="card scroll" style={{ padding: 0 }}>
             <table className="book">
@@ -192,7 +204,7 @@ export default async function Book({ searchParams }: {
                           {late.acquisition && <span className="pill late">Logged late</span>}
                           {late.disposition && <span className="pill late">Disposition late</span>}
                           {corrected.has(l.id) && <span className="pill">Corrected</span>}
-                          {l.brought_forward && <span className="pill">Paper book</span>}
+                          {l.brought_forward && <span className="pill">Brought forward</span>}
                         </div>
                       </td>
                     </tr>

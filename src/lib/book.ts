@@ -238,9 +238,9 @@ export function bookTodos(x: TodoInput): BookTodo[] {
 
 // Multiple handgun sales (ATF Form 3310.4) --------------------------------------------
 
-/** Pistols and revolvers (and derringers), for the multiple sales report. Pistol grip firearms aren't handguns. */
+/** Pistols and revolvers (and derringers, and lines typed as "Handgun"), for the multiple sales report. Pistol grip firearms aren't handguns. */
 export const isHandgunType = (type: string) =>
-  /\b(pistol|revolver|derringer)s?\b/i.test(type) && !/pistol[\s-]*grip/i.test(type);
+  /\b(pistol|revolver|derringer|handgun)s?\b/i.test(type) && !/pistol[\s-]*grip/i.test(type);
 
 /** "John A. Smith", "Smith, John" and "JOHN SMITH JR." all become "john smith". */
 export function personKey(name: string): string {
@@ -315,7 +315,7 @@ export const FIELD_LABEL: Record<CorrectableField | "disposed_entered_at" | "dis
 const LICENSE_FIELDS = new Set<string>(["acquired_from_license", "disposed_to_license"]);
 
 /** Trimmed, inner spaces collapsed (line breaks kept for addresses); blank is null. */
-export function clean(v: FormDataEntryValue | null | undefined, keepLines = false): string | null {
+export function clean(v: FormDataEntryValue | string | null | undefined, keepLines = false): string | null {
   const s = String(v ?? "").replace(keepLines ? /[^\S\n]+/g : /\s+/g, " ").replace(/ ?\n ?/g, "\n").trim();
   return s === "" ? null : s;
 }
@@ -356,46 +356,68 @@ export interface EntryFields {
   note: string | null;
 }
 
-const LICENSE_RE = /^[0-9A-Z][0-9A-Z-]{4,39}$/;
+export const LICENSE_RE = /^[0-9A-Z][0-9A-Z-]{4,39}$/;
 
-/** Checks a new line's form. Returns the cleaned fields, or the first problem in plain words. */
-export function readEntry(form: FormData, today: string): { data: EntryFields } | { error: string } {
-  const get = (k: string) => clean(form.get(k));
+export const ENTRY_KEYS = [
+  "manufacturer", "importer", "model", "serial", "type", "caliber", "acquired_on",
+  "acquired_from_name", "acquired_from_address", "acquired_from_license", "brought_forward", "note",
+] as const satisfies readonly (keyof EntryFields)[];
+
+/** A new line's fields as text, from the log form or a row of an import. */
+export type EntryInput = Partial<Record<keyof EntryFields, string | null>>;
+
+/**
+ * Checks a new line. Returns the cleaned fields, or the first problem in plain words and the
+ * field it's about. `carried`: it's brought forward from an earlier record, so it says where.
+ */
+export function checkEntry(
+  x: EntryInput, today: string, carried: boolean,
+): { data: EntryFields } | { error: string; field: keyof EntryFields } {
+  const get = (k: keyof EntryFields) => clean(x[k], k === "acquired_from_address");
+  const fail = (field: keyof EntryFields, error: string) => ({ error, field });
   const manufacturer = get("manufacturer");
+  const importer = get("importer");
   const model = get("model");
   const serial = get("serial");
   const type = get("type");
   const caliber = get("caliber");
   const acquired_on = get("acquired_on") ?? "";
   const from = get("acquired_from_name");
-  const address = clean(form.get("acquired_from_address"), true);
+  const address = get("acquired_from_address");
   const license = get("acquired_from_license")?.replace(/\s/g, "").toUpperCase() ?? null;
-  const carried = form.get("carried") === "on";
   const broughtForward = carried ? get("brought_forward") : null;
-  if (!manufacturer || manufacturer.length > 120) return { error: `Add the manufacturer (for a privately made firearm, write "${PMF}").` };
-  if ((get("importer") ?? "").length > 120) return { error: "The importer is too long." };
-  if (!model || model.length > 80) return { error: "Add the model. If it has none, write None." };
-  if (!serial || serial.length > 60) return { error: "Add the serial number exactly as it's marked. If there is none, write NSN." };
-  if (!type || type.length < 2 || type.length > 40) return { error: "Add the type, such as Pistol, Rifle or Shotgun." };
-  if (!caliber || caliber.length > 40) return { error: "Add the caliber or gauge. For a receiver or frame that takes several, write Multi." };
-  if (!isDateString(acquired_on) || acquired_on < "1900-01-01") return { error: "Check the date received." };
-  if (acquired_on > today) return { error: "The date received can't be in the future." };
-  if (!from || from.length < 2 || from.length > 160) return { error: "Add who it came from: a person's or business's name." };
-  if (!address && !license) return { error: "Add their address, or their license number if they're a licensee." };
-  if (address && (address.length < 5 || address.length > 300)) return { error: "Check the address: a street, town and state." };
-  if (license && !LICENSE_RE.test(license)) return { error: "Check the license number, such as 1-23-456-78-9A-12345." };
-  if (carried && (!broughtForward || broughtForward.length < 2 || broughtForward.length > 200)) {
-    return { error: "Say where it is in your paper book, such as page 12, line 7." };
-  }
   const note = get("note");
-  if (note && note.length > 500) return { error: "Keep the note under 500 characters." };
+  if (!manufacturer || manufacturer.length > 120) return fail("manufacturer", `Add the manufacturer (for a privately made firearm, write "${PMF}").`);
+  if ((importer ?? "").length > 120) return fail("importer", "The importer is too long.");
+  if (!model || model.length > 80) return fail("model", "Add the model. If it has none, write None.");
+  if (!serial || serial.length > 60) return fail("serial", "Add the serial number exactly as it's marked. If there is none, write NSN.");
+  if (!type || type.length < 2 || type.length > 40) return fail("type", "Add the type, such as Pistol, Rifle or Shotgun.");
+  if (!caliber || caliber.length > 40) return fail("caliber", "Add the caliber or gauge. For a receiver or frame that takes several, write Multi.");
+  if (!isDateString(acquired_on) || acquired_on < "1900-01-01") return fail("acquired_on", "Check the date received.");
+  if (acquired_on > today) return fail("acquired_on", "The date received can't be in the future.");
+  if (!from || from.length < 2 || from.length > 160) return fail("acquired_from_name", "Add who it came from: a person's or business's name.");
+  if (!address && !license) return fail("acquired_from_address", "Add their address, or their license number if they're a licensee.");
+  if (address && (address.length < 5 || address.length > 300)) return fail("acquired_from_address", "Check the address: a street, town and state.");
+  if (license && !LICENSE_RE.test(license)) return fail("acquired_from_license", "Check the license number, such as 1-23-456-78-9A-12345.");
+  if (carried && (!broughtForward || broughtForward.length < 2 || broughtForward.length > 200)) {
+    return fail("brought_forward", "Say where it's recorded now, such as paper book page 12, line 7.");
+  }
+  if (note && note.length > 500) return fail("note", "Keep the note under 500 characters.");
   return {
     data: {
-      manufacturer, importer: get("importer"), model, serial, type, caliber, acquired_on,
+      manufacturer, importer, model, serial, type, caliber, acquired_on,
       acquired_from_name: from, acquired_from_address: address, acquired_from_license: license,
       brought_forward: broughtForward, note,
     },
   };
+}
+
+/** Checks a new line's form. Returns the cleaned fields, or the first problem in plain words. */
+export function readEntry(form: FormData, today: string): { data: EntryFields } | { error: string } {
+  const x: EntryInput = {};
+  for (const k of ENTRY_KEYS) x[k] = form.has(k) ? String(form.get(k)) : null;
+  const r = checkEntry(x, today, form.get("carried") === "on");
+  return "error" in r ? { error: r.error } : r;
 }
 
 export interface DispositionFields {
@@ -523,6 +545,43 @@ const CALIBERS: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
 const REVOLVERS = /\b(revolver|gp100|sp101|lcrx?|redhawk|blackhawk|single[- ]six|wrangler|python|anaconda|king cobra|judge|raging bull|686|629|642|442)\b/i;
 const TYPE_WORDS = /\b(pistol|handgun|revolver|rifle|carbine|shotgun|lower|receiver|used|new|nib|lnib|firearm|gun)\b/gi;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Every maker's aliases as patterns, longest first (made once: a big import asks thousands of times). */
+let makerPatterns: { name: string; re: RegExp }[] | null = null;
+
+/** The usual name of a maker Caliber knows, when text starts with one ("S&W M&P9" gives "Smith & Wesson"). The longest alias wins. */
+export function knownMaker(text: string): string | null {
+  const t = text.replace(/\s+/g, " ").trim();
+  makerPatterns ??= MAKERS
+    .flatMap(([name, aliases]) => aliases.map((alias) => ({ name, len: alias.length, re: new RegExp(`^${escapeRe(alias)}(?=$|[^\\p{L}\\p{N}&])`, "iu") })))
+    .sort((a, b) => b.len - a.len);
+  return makerPatterns.find((p) => p.re.test(t))?.name ?? null;
+}
+
+const COMPANY_WORDS = /\b(inc|incorporated|llc|l l c|co|corp|corporation|company|ltd|limited|gmbh|s p a|spa|sa|ag|mfg|manufacturing|industries|international|intl|usa|us|america|of america|arms|firearms|armory|group|holdings)\b/g;
+
+/**
+ * A maker's name boiled down so different spellings of one maker match: "S&W" and
+ * "Smith & Wesson Inc." both give "smith & wesson"; "Colt's Manufacturing" gives "colt".
+ */
+const makerKeys = new Map<string, string>();
+
+export function makerKey(name: string): string {
+  const cached = makerKeys.get(name);
+  if (cached !== undefined) return cached;
+  const known = knownMaker(name);
+  const k = known ? known.toLowerCase()
+    : name.toLowerCase().replace(/['’]s\b/g, "").replace(/[^a-z0-9& ]+/g, " ").replace(COMPANY_WORDS, " ").replace(/\s+/g, " ").trim() || name.trim().toLowerCase();
+  if (makerKeys.size > 20_000) makerKeys.clear();
+  makerKeys.set(name, k);
+  return k;
+}
+
+/** Two makers' names are the same maker: equal once boiled down, or one is the other plus more words. */
+export function sameMaker(a: string, b: string): boolean {
+  const x = makerKey(a), y = makerKey(b);
+  return x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `);
+}
 
 export interface Prefill {
   manufacturer: string;

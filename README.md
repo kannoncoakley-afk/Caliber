@@ -45,7 +45,8 @@ itself in from that work: the pickup and the service return write where each fir
 | Security headers, Content-Security-Policy, sign-in rate limits, security contact file | `next.config.ts`, `src/app/login/actions.ts`, `src/app/.well-known/security.txt` |
 | Electronic bound book (A&D record), turned on by the owner: lines filled in from transfers, service tickets and stock; the pickup and the service return record where the firearm went; a to-do list with ATF's deadlines over the store's business days; multiple handgun sale (Form 3310.4) alerts; linking a line brought forward from paper to its order; corrections that keep the original; search, print for ATF, a corrections report and the daily download | `src/app/dashboard/book`, `src/lib/book.ts`, `src/lib/book-data.ts`, `src/app/dashboard/settings/BookSection.tsx` |
 | Demo stores for sales visits and staff training: weeks of sample orders, service tickets, stock and messages dated from today; never sends texts or emails; refill or delete from Settings | `src/lib/demo.ts`, `src/lib/demo-store.ts`, `src/app/dashboard/demo`, `src/app/dashboard/settings/DemoSection.tsx` |
-| Database updates for all of the above | `supabase/migrations/0004_security_inventory_tickets.sql`, `supabase/migrations/0005_demo_stores.sql` (demo stores), `supabase/migrations/0006_bound_book.sql` (bound book) |
+| Import ("bring in your records"): firearms on hand into the bound book (brought forward) and inventory, tied together, and other stock into inventory, from Excel or CSV files made by a paper book, another program or a spreadsheet; every row checked before anything is written; nothing added twice; a close-out list for the old book, a report, and undo for stock | `src/app/dashboard/import`, `src/lib/import`, `src/lib/import-data.ts` |
+| Database updates for all of the above | `supabase/migrations/0004_security_inventory_tickets.sql`, `supabase/migrations/0005_demo_stores.sql` (demo stores), `supabase/migrations/0006_bound_book.sql` (bound book), `supabase/migrations/0007_import.sql` (import) |
 
 ## Rules built into the code
 
@@ -132,8 +133,11 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
   the install offer, the service worker, the links Caliber sends, the secret-key check, and
   what staff are told when a notice goes out, fails or can't be sent, the bound book (business
   days and deadlines, the to-do list, multiple handgun sales, what a line and a disposition need,
-  corrections, the download), and the demo store's sample data (fake contacts only, dates in
-  order, every status shown, stock never below zero, a sample book that follows the rules).
+  corrections, the download), the demo store's sample data (fake contacts only, dates in
+  order, every status shown, stock never below zero, a sample book that follows the rules), and
+  the import (reading Excel and CSV files in any encoding, matching columns, reading dates, money,
+  serial numbers and UPCs a spreadsheet may have damaged, the checks on every row, finding what's
+  already in Caliber, the batches sent, the reports and fix lists, and 50,000 rows in seconds).
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
@@ -141,7 +145,9 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
   ticket rules, stock moves, that one store can't touch another's stock or tickets, demo
   stores (only their owner can empty or delete one, and a real store can't be either), and the
   bound book (off until the owner turns it on, numbering, no edits or deletes, dispositions,
-  corrections, links, downloads, and one store can't read or write another's book).
+  corrections, links, downloads, and one store can't read or write another's book), and the
+  import (owners and managers only, every row checked again by the database, a batch all or
+  nothing, a row never written twice, links, undo, and the report).
   Needs Postgres installed locally.
 - `npm run typecheck` and `npm run build`.
 - GitHub runs all of the above on every push to `main`, on pull requests and every Monday
@@ -175,11 +181,11 @@ Caliber can be the store's firearms acquisition and disposition (A&D) record, ke
 electronically as ATF Ruling 2016-1 allows. The owner turns it on in Settings, under Bound
 book, with the store's license number. Until then nothing changes for that store.
 
-- **Switching from paper.** For each firearm still on hand, write "Transferred to electronic
-  record" and the date in the paper book as its disposition, then log it in Caliber with
-  "Brought forward from the paper book" checked and where it is in the paper book. Caliber
-  checks that box itself for anything received before the electronic book started. Keep the
-  paper book.
+- **Switching from paper.** Bring the firearms still on hand forward from a file (see Import
+  below), or log them one at a time with "Already in my old bound book" checked and where each
+  one is in the old book. Caliber checks that box itself for anything received before the
+  electronic book started. Then, for each one, write "Transferred to electronic record" and the
+  date in the old book as its disposition (the import prints the list). Keep the old book.
 - **Filling itself in.** An order that arrives, a service firearm kept overnight, and a firearm
   added to inventory each show "Log in bound book", with the line filled in from what staff
   already entered. A line brought forward with no link can be linked to its order: logging the
@@ -200,6 +206,37 @@ book, with the store's license number. Until then nothing changes for that store
 
 Before a store relies on it, its attorney or ATF Industry Operations Investigator should look
 over the setup; the store remains responsible to ATF for its records. Needs database update 0006.
+
+## Import
+
+Inventory, then Import a list (or Bound book, then Bring forward from a file). Owners and
+managers only. Needs database updates 0006 and 0007.
+
+1. **What.** Firearms on hand (into the bound book, inventory or both, tied together) or other
+   stock (into inventory). For the bound book, say where the firearms are recorded now, such as
+   "Paper bound book": each line says it was brought forward from there, with the page and line
+   from the file, or its row.
+2. **File.** Excel (.xlsx) or CSV, from a paper book typed up, another program's export or any
+   spreadsheet. The file is read on the store's computer; only the rows imported are sent.
+   Caliber finds the heading row, reads Windows, Mac and UTF-8 text (and asks when it has to
+   guess), and picks the sheet. Blank templates are on the page.
+3. **Columns.** Matched from the headings and the values under them, in the words of the bound
+   book and of programs like FastBound; each one can be changed.
+4. **Values.** Each different type, kind, condition and status in the file, with how it will be
+   read.
+5. **Check.** Every row goes through the same rules as one entered by hand, before anything is
+   written. Rows already gone (a disposition in the file), already in Caliber, or repeated are
+   left out; rows with something to fix are listed with the row, the column and what to fix,
+   with a download of just those rows to fix and import again. A preview shows the lines as
+   they'll be written.
+6. **Import.** Sent in batches; each batch is checked again by the database and is all or
+   nothing, and sending again never adds a row twice, so a lost connection loses nothing.
+
+Afterwards the import's page has the close-out list for the old book (each firearm's new line
+number and the disposition to write, ready to print or download), what each row brought in,
+and a report. A stock import can be undone: its items are archived unless they've been sold,
+received, adjusted or put in the bound book since. Bound book lines can't be undone; a mistake
+is fixed with a correction, as with any line. Demo stores have a practice file.
 
 ## Deploy
 
@@ -272,7 +309,7 @@ Keep the logo's clear space equal to the brass round's width, and never stretch,
 Next:
 
 1. **Customer records.** One profile per customer across transfers, tickets and purchases, with their text consent history.
-2. **Inventory import and labels.** Bring stock in from a spreadsheet (CSV) and print barcode labels for the shelf.
+2. **Shelf labels.** Print barcode labels for stock, including what an import brought in.
 3. **Hide costs from clerks.** Clerks see prices and stock but not cost or margin.
 4. **Special orders and layaway.** Deposits, balances, due dates and reminders.
 
@@ -282,6 +319,5 @@ Later:
 - Distributor catalog feeds: prices and availability, and ordering from them.
 - Online fee payment, then a point of sale, once a firearms-friendly payment processor is signed.
 - Online store with ship-to-dealer.
-- Import a bound book from another system (such as FastBound) with a spreadsheet (CSV).
 - Electronic Form 4473: only after a lawyer's review, since ATF has specific requirements for
   electronic records.

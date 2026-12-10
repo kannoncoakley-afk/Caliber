@@ -152,7 +152,7 @@ describe("multiple handgun sales (Form 3310.4)", () => {
   });
 
   it("knows a handgun", () => {
-    expect(["Pistol", "Revolver", "Derringer", "pistols"].every(isHandgunType)).toBe(true);
+    expect(["Pistol", "Revolver", "Derringer", "pistols", "Handgun"].every(isHandgunType)).toBe(true);
     expect(["Rifle", "Shotgun", "Pistol grip firearm", "Receiver"].some(isHandgunType)).toBe(false);
   });
 
@@ -220,8 +220,8 @@ describe("reading a new line", () => {
     expect("error" in r && r.error).toMatch(msg);
   });
 
-  it("asks where a carried-over firearm is in the paper book", () => {
-    expect(readEntry(form({ ...good, carried: "on" }), "2026-12-09")).toEqual({ error: expect.stringMatching(/paper book/) });
+  it("asks where a carried-over firearm is recorded now", () => {
+    expect(readEntry(form({ ...good, carried: "on" }), "2026-12-09")).toEqual({ error: expect.stringMatching(/recorded now, such as paper book page/) });
     const r = readEntry(form({ ...good, carried: "on", brought_forward: "Page 12, line 7" }), "2026-12-09");
     expect("data" in r && r.data.brought_forward).toBe("Page 12, line 7");
   });

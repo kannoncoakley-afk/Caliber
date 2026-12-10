@@ -68,7 +68,7 @@ export default async function Line({ params, searchParams }: {
               {late.acquisition && <span className="pill late">Logged late</span>}
               {late.disposition && <span className="pill late">Disposition late</span>}
               {corrections.length > 0 && <span className="pill">Corrected {corrections.length === 1 ? "once" : `${corrections.length} times`}</span>}
-              {current.brought_forward && <span className="pill">From paper book</span>}
+              {current.brought_forward && <span className="pill">Brought forward</span>}
             </div>
           </div>
           {corrections.length > 0 && (
@@ -91,7 +91,7 @@ export default async function Line({ params, searchParams }: {
           <section className="card stack tight">
             <h2>Received {formatDay(e.acquired_on)}</h2>
             <p style={{ whiteSpace: "pre-line" }}>From {receivedFrom(e).join("\n")}</p>
-            {e.brought_forward && <p className="muted">Brought forward from the paper book: {e.brought_forward}</p>}
+            {e.brought_forward && <p className="muted">Brought forward from: {e.brought_forward}</p>}
             <p className="muted">Written {when(current.entered_at)} by {person(current.entered_by)}.
               {late.acquisition ? ` Due by ${formatDay(acquisitionDue(current.acquired_on, open))}: logged late.` : ""}</p>
           </section>

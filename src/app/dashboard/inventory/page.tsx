@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { staffContext } from "@/lib/staff";
+import { canManage, staffContext } from "@/lib/staff";
 import { allRows } from "@/lib/supabase/paged";
 import { localDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -26,7 +26,7 @@ type FilterKey = keyof typeof FILTERS;
 export default async function Inventory({ searchParams }: { searchParams: Promise<{ store?: string; f?: string; q?: string; msg?: string }> }) {
   const sp = await searchParams;
   const ctx = await staffContext(sp.store);
-  const { db, store } = ctx;
+  const { db, store, role } = ctx;
   const s = store.id;
   if (!hasUpdate4(store)) {
     return (<><StaffHeader ctx={ctx} current="inventory" /><main><h1>Inventory</h1><Update4Notice what="Inventory" /></main></>);
@@ -68,6 +68,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
             <div className="row">
               <Link className="btn" href={`/dashboard/inventory/new?store=${s}`}>Add item</Link>
               <Link className="btn alt" href={`/dashboard/inventory/export?store=${s}`}>Export CSV</Link>
+              {canManage(role) && <Link className="btn alt" href={`/dashboard/import?store=${s}`}>Import a list</Link>}
             </div>
           </div>
           <form className="row">
@@ -101,7 +102,9 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
 
         <div style={{ marginTop: 16 }}>
           {rows.length === 0 ? (
-            <p className="muted">{items.length === 0 && f === "all" ? "No items yet. Add your first item, or scan a barcode to look one up." : "Nothing matches."}</p>
+            <p className="muted">{items.length === 0 && f === "all"
+              ? <>No items yet. Add your first item{canManage(role) ? <>, or <Link href={`/dashboard/import?store=${s}`}>import your stock list</Link> from a spreadsheet</> : ""}.</>
+              : "Nothing matches."}</p>
           ) : (
             <div className="card scroll" style={{ padding: 0 }}>
               <table>

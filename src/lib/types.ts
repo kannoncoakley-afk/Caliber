@@ -235,3 +235,56 @@ export interface BookCorrection {
   actor: string | null;
   at: string;
 }
+
+// Imports ------------------------------------------------------------------------------
+
+/** One import of a spreadsheet: firearms (bound book and/or inventory) or other stock (inventory). */
+export interface ImportRecord {
+  id: string;
+  store_id: string;
+  number: number;
+  kind: "firearms" | "stock";
+  file_name: string | null;
+  source: string | null;
+  to_book: boolean;
+  to_inventory: boolean;
+  rows_total: number;
+  rows_done: number;
+  lines_written: number;
+  items_added: number;
+  rows_skipped: number;
+  rows_problems: number;
+  first_line: number | null;
+  last_line: number | null;
+  started_by: string | null;
+  started_at: string;
+  finished_at: string | null;
+  undone_at: string | null;
+  undone_by: string | null;
+}
+
+/** What one row of an import wrote or tied together (import_report). */
+export interface ImportReportRow {
+  row_number: number;
+  entry_id: string | null;
+  entry_number: number | null;
+  manufacturer: string | null;
+  importer: string | null;
+  model: string | null;
+  serial: string | null;
+  type: string | null;
+  caliber: string | null;
+  acquired_on: string | null;
+  brought_forward: string | null;
+  entered_at: string | null;
+  disposed_on: string | null;
+  item_id: string | null;
+  item_name: string | null;
+  item_kind: ItemKind | null;
+  item_quantity: number | null;
+  item_archived: boolean | null;
+  linked_entry_id: string | null;
+  linked_entry_number: number | null;
+  linked_item_id: string | null;
+  linked_item_name: string | null;
+}

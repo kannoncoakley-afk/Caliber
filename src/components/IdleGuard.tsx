@@ -6,6 +6,12 @@ import { ACTIVE_COOKIE } from "@/lib/security";
 
 const EVENTS = ["mousemove", "mousedown", "keydown", "touchstart", "wheel", "scroll"] as const;
 
+/** Counts as activity, for work that runs on its own for a while (a long import), so it isn't signed out part way. */
+export function markActive() {
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${ACTIVE_COOKIE}=${Date.now()}; path=/; SameSite=Strict${secure}`;
+}
+
 /**
  * Signs staff out after the store's idle time, for shared counter computers.
  * Activity in any tab keeps the session alive (shared cookie). Reopening the browser
@@ -19,10 +25,7 @@ export function IdleGuard({ minutes }: { minutes: number }) {
   useEffect(() => {
     const limit = minutes * 60_000;
     const read = () => Number(document.cookie.match(new RegExp(`(?:^|; )${ACTIVE_COOKIE}=(\\d+)`))?.[1] ?? 0);
-    const write = () => {
-      const secure = location.protocol === "https:" ? "; Secure" : "";
-      document.cookie = `${ACTIVE_COOKIE}=${Date.now()}; path=/; SameSite=Strict${secure}`;
-    };
+    const write = markActive;
     const out = () => {
       if (fired.current) return;
       fired.current = true;

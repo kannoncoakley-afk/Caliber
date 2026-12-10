@@ -76,11 +76,11 @@ export function EntryFields({ d, today, sources, startedOn }: { d: EntryDefaults
             <input id="acquired_on" name="acquired_on" type="date" required max={today} defaultValue={d.acquired_on}
               onChange={(e) => {
                 const v = e.currentTarget.value;
-                // A firearm received before the electronic book started is brought forward from paper.
+                // A firearm received before the electronic book started is brought forward from the old book.
                 if (startedOn && v && v < startedOn && !beforeBook) setCarried(true);
                 setReceived(v);
               }} />
-            {beforeBook && hint(`Before your electronic book started on ${formatDay(startedOn!)}. If it's in your paper book, bring it forward below.`)}</div>
+            {beforeBook && hint(`Before your electronic book started on ${formatDay(startedOn!)}. If it's in your old book, bring it forward below.`)}</div>
           <div><label htmlFor="acquired_from_name">Received from</label>
             <input id="acquired_from_name" name="acquired_from_name" required maxLength={160} defaultValue={d.acquired_from_name}
               list="sources" autoComplete="off" onChange={(e) => fill(e.currentTarget.value)} />
@@ -97,12 +97,12 @@ export function EntryFields({ d, today, sources, startedOn }: { d: EntryDefaults
         {hint("A licensee (a distributor or another shop): name and license number. Anyone else: name and address.")}
         <label className="check">
           <input type="checkbox" name="carried" checked={carried} onChange={(e) => setCarried(e.currentTarget.checked)} />
-          Already in my paper bound book (bringing it forward)
+          Already in my old bound book (bringing it forward)
         </label>
         {carried && (
-          <div><label htmlFor="brought_forward">Where it is in the paper book</label>
-            <input id="brought_forward" name="brought_forward" required maxLength={200} defaultValue={d.brought_forward} placeholder="Page 12, line 7" />
-            {hint("Use the date received and source from the paper book. Then write \"Transferred to electronic record\" as its disposition in the paper book.")}</div>
+          <div><label htmlFor="brought_forward">Where it&apos;s recorded now</label>
+            <input id="brought_forward" name="brought_forward" required maxLength={200} defaultValue={d.brought_forward} placeholder="Paper book, page 12, line 7" />
+            {hint("Use the date received and source from the old book. Then write \"Transferred to electronic record\" and today's date as its disposition there.")}</div>
         )}
         <div><label htmlFor="note">Note (optional)</label>
           <input id="note" name="note" maxLength={500} defaultValue={d.note} /></div>

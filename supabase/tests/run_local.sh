@@ -15,7 +15,7 @@ for m in "$here"/../migrations/*.sql; do psql_ -f "$m"; done
 psql_ -f "$here/grants.sql"
 for t in "$here"/test_*.sql; do echo "== $(basename "$t")"; psql_ -f "$t"; done
 # Running an update a second time stops at its first step with a plain message.
-for m in 0005_demo_stores 0006_bound_book; do
+for m in 0005_demo_stores 0006_bound_book 0007_import; do
   if out=$(psql_ -f "$here/../migrations/$m.sql" 2>&1); then echo "running $m twice should have stopped"; exit 1; fi
   grep -q "is already in this database" <<<"$out" || { echo "running $m twice gave: $out"; exit 1; }
 done

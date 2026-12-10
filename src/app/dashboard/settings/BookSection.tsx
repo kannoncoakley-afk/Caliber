@@ -20,12 +20,15 @@ export function BookSection({ store, role, msg, error }: { store: Store; role: R
               : <>Caliber can be your acquisition and disposition record, kept electronically under ATF Ruling 2016-1. </>}
             Lines are never deleted, corrections keep the original, and the book prints in ATF&apos;s layout whenever you&apos;re asked. <Link href={`/dashboard/book?store=${store.id}`}>Open the book</Link>
           </p>
+          {on && (
+            <p className="muted">Firearms still on hand in your old book? <Link href={`/dashboard/import?store=${store.id}`}>Bring them forward from a file</Link>, or log them one at a time.</p>
+          )}
           {!on && (
             <div className="panel note">
               <p><b>Before you switch</b></p>
               <ul className="steps">
                 <li>All your A&amp;D records go electronic: sales, transfers, repairs kept overnight and NFA items. Don&apos;t keep some in a paper book and some here.</li>
-                <li>Close out your paper book: for each firearm still on hand, write &ldquo;Transferred to electronic record&rdquo; and the date as its disposition, then bring it forward here (the log form has a box for it). Keep the paper book: it&apos;s still part of your records.</li>
+                <li>Close out your old book: for each firearm still on hand, write &ldquo;Transferred to electronic record&rdquo; and the date as its disposition, then bring it forward here. Bring them all forward at once from a spreadsheet or another program&apos;s export with Import (it prints the close-out list for you), or one at a time with the log form. Keep the old book: it&apos;s still part of your records.</li>
                 <li>Download a copy each day you&apos;re open (Bound book, then Download a copy) and keep it at the store.</li>
                 <li>You remain responsible to ATF for your records. Have your attorney or your ATF Industry Operations Investigator look over the setup before you rely on it.</li>
               </ul>

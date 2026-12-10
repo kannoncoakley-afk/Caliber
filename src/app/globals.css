@@ -51,7 +51,8 @@ label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; l
 input, select, textarea { font: inherit; font-size: 16px; width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: inherit; transition: border-color .15s, box-shadow .15s; }
 input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brass); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brass) 25%, transparent); }
-input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--brass); box-shadow: none; }
+input[type=checkbox], input[type=radio] { width: 20px; height: 20px; accent-color: var(--brass); box-shadow: none; }
+input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .check { display: flex; gap: 10px; align-items: center; font-weight: 500; font-size: 15px; min-height: 40px; }
 .check > input { flex: none; } /* keep the box full size next to long labels */
 fieldset { border: 1px solid var(--line); }
@@ -256,6 +257,7 @@ table.atf { font-size: 12.5px; border: 1px solid var(--line); background: var(--
 table.atf th, table.atf td { border: 1px solid var(--line); padding: 4px 6px; }
 table.atf thead th { background: var(--panel); font-size: 11.5px; vertical-align: bottom; }
 table.atf td.pre { white-space: pre-line; }
+table.atf .muted { font-size: inherit; }
 @page book { size: landscape; margin: 10mm; }
 
 /* Service tag and claim stub */
@@ -265,6 +267,36 @@ table.atf td.pre { white-space: pre-line; }
 .tag-no { font-size: 40px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
 .tag-rule { font-weight: 700; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 10px !important; }
 .stub { border-style: dotted; }
+
+/* Import */
+.wizard-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; counter-reset: step; }
+.wizard-steps li { counter-increment: step; font-size: 14px; padding: 6px 12px; border-radius: 99px; background: var(--panel); color: var(--mute); }
+.wizard-steps li::before { content: counter(step) ". "; }
+.wizard-steps li.done { color: var(--ink); }
+.wizard-steps li[aria-current="step"] { background: var(--gunmetal); color: #f4f1ec; font-weight: 600; }
+.drop { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 28px 16px; border: 2px dashed var(--line); border-radius: 12px; background: var(--panel); cursor: pointer; font-weight: 500; margin: 0; }
+.drop.over { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 10%, var(--surface)); }
+.drop input[type=file] { max-width: 340px; background: var(--surface); }
+progress.import-progress { width: 100%; height: 14px; accent-color: var(--brass); }
+.map-table td { vertical-align: middle; }
+.map-table select { min-width: 15em; }
+.samples { color: var(--mute); font-size: 14px; max-width: 26em; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: minmax(8em, max-content) 1fr; gap: 6px 18px; margin: 0; }
+.facts dt { color: var(--mute); font-size: 14px; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+h2[tabindex="-1"]:focus { outline: none; }
+@media (max-width: 640px) {
+  /* Phones: each column of the file is a block, with its menu full width. */
+  .map-table thead { display: none; }
+  .map-table tr { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .map-table td { border: 0; padding: 0; }
+  .map-table td:nth-child(1) { font-weight: 600; }
+  .map-table td:nth-child(3), .map-table td:nth-child(4) { grid-column: 1 / -1; }
+  .map-table select { min-width: 0; width: 100%; }
+  .map-table .samples { max-width: none; }
+  .facts { grid-template-columns: 1fr; gap: 0; }
+  .facts dd { margin-bottom: 8px; }
+}
 
 @media print {
   .no-print, .top, .site-foot, .banner, .idle-warn, .install { display: none !important; }
