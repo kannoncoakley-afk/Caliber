@@ -5,6 +5,7 @@ import { InstallApp } from "@/components/InstallApp";
 import { HeaderKeys } from "@/components/HeaderKeys";
 import { signOut } from "@/app/login/actions";
 import { canManage, type StaffContext } from "@/lib/staff";
+import { contactEmail } from "@/lib/legal";
 
 export type NavKey = "desk" | "tickets" | "inventory" | "book" | "reports" | "activity" | "import" | "team" | "settings" | "security" | "search";
 
@@ -44,6 +45,7 @@ export function StaffHeader({ ctx, current, query }: {
   const tabs = shown ? [...daily, shown] : daily;
   const others = ctx.stores.filter((x) => x.store.id !== s);
   const storeName = `${ctx.store.name}${ctx.store.is_demo ? " (demo)" : ""}`;
+  const support = contactEmail();
   return (
     <>
       <header className="top staff">
@@ -78,6 +80,7 @@ export function StaffHeader({ ctx, current, query }: {
             {now.map((i) => (
               <Link key={i.key} href={i.href} aria-current={i.key === current ? "page" : undefined}>{i.label}</Link>
             ))}
+            {support && <a href={`mailto:${support}?subject=${encodeURIComponent(`Caliber help: ${ctx.store.name}`)}`}>Email Caliber support</a>}
             <hr />
             <form action={signOut}><button type="submit">Sign out</button></form>
           </div>

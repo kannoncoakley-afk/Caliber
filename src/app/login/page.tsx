@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { signIn, signUp } from "./actions";
 import { Logo } from "@/components/Logo";
+import { SupportLine } from "@/components/SupportLine";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -22,6 +24,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           </div>
           <p className="muted">Each person gets their own account. After you sign in, turn on two-step sign-in under Security.</p>
         </form>
+        <p><Link href="/login/forgot">Forgot your password?</Link></p>
+        <SupportLine />
       </main>
     </>
   );

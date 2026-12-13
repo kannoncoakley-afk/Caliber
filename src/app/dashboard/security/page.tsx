@@ -9,7 +9,8 @@ import { StaffHeader } from "@/components/StaffHeader";
 import { TwoStepSetup } from "@/components/TwoStepSetup";
 import { Update4Notice } from "@/components/Update4Notice";
 import { Logo } from "@/components/Logo";
-import { signOut } from "@/app/login/actions";
+import { SubmitButton } from "@/components/SubmitButton";
+import { emailPasswordLink, signOut } from "@/app/login/actions";
 import { removeTwoStep, resetTwoStep, saveSafety } from "./actions";
 
 export const metadata: Metadata = { title: "Security" };
@@ -101,6 +102,12 @@ export default async function Security({ searchParams }: { searchParams: Promise
               </details>
             </>
           ) : <TwoStepSetup />}
+        </section>
+
+        <section className="card stack tight">
+          <h2>Your password</h2>
+          <p className="muted">To change it, Caliber emails a link to {user.email}. Open it in this browser within an hour{hasTwoStep ? ", with your authenticator app ready" : ""}. Forgot it? Use Forgot your password on the sign-in page.</p>
+          <form action={emailPasswordLink}><SubmitButton className="alt" busy="Sending…">Email me a link to change it</SubmitButton></form>
         </section>
 
         {store && !v4 && <Update4Notice what="Store safety rules and team sign-in status" />}

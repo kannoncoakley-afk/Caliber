@@ -42,6 +42,9 @@ itself in from that work: the pickup and the service return write where each fir
 | Reports for owners and managers: transfers, service work and stock over 30 days, 13 weeks or 12 months, compared with the period before | `src/app/dashboard/reports`, `src/lib/reports.ts`, `src/components/Charts.tsx` |
 | Activity log for owners and managers: every change, sign-in and settings change, with filters and CSV export | `src/app/dashboard/activity`, `src/lib/activity.ts` |
 | Two-step sign-in with an authenticator app, store rule to require it, owner reset for a lost phone, safety checklist | `src/app/dashboard/security`, `src/app/login/verify` |
+| Forgot password and change password: an emailed link that works once, for an hour, in the browser that asked for it; the authenticator code first when the account has two-step sign-in; saving signs out every other device | `src/app/login/forgot`, `src/app/login/reset`, `src/app/auth/callback`, `src/lib/reset.ts` |
+| Plain messages when a sign-up or reset email can't be sent, and an "Email Caliber support" line on the sign-in pages and in the store menu once `CONTACT_EMAIL` is set | `src/lib/auth-messages.ts`, `src/components/SupportLine.tsx` |
+| Health check for an uptime monitor: `/api/health` answers 200 when the database answers, 503 when it doesn't | `src/app/api/health/route.ts` |
 | Auto sign-out after a store-chosen idle time | `src/components/IdleGuard.tsx` |
 | Install as an app: one click in Chrome and Edge, the steps on iPhone, iPad and Mac Safari, taskbar shortcuts, and a plain page when the internet is down | `src/components/InstallApp.tsx`, `src/lib/install.ts`, `src/app/manifest.ts`, `public/sw.js`, `public/offline.html` |
 | Security headers, Content-Security-Policy, sign-in rate limits, security contact file | `next.config.ts`, `src/app/login/actions.ts`, `src/app/.well-known/security.txt` |
@@ -91,6 +94,10 @@ itself in from that work: the pickup and the service return write where each fir
   can't skip it. Anyone who has turned it on must enter a code at every sign-in.
 - **Sign-ins are logged.** Sign-ins, right and wrong two-step codes, resets and auto sign-outs go
   in the activity log with the device and IP address.
+- **A new password needs the email.** The reset page opens only from the emailed link, in the
+  browser that asked for it, for that person and for an hour (a signed cookie), so someone at a
+  counter computer left signed in can't change the password and lock its owner out. With two-step
+  sign-in the code is needed too, and saving signs out every other device.
 - **Owners and managers only.** Reports (sales, costs, stock value) and the activity log are
   hidden from clerks.
 - **Nothing is deleted.** Transfers and tickets are cancelled, never deleted; items are archived;
@@ -122,7 +129,10 @@ itself in from that work: the pickup and the service return write where each fir
    An error saying something "already exists" or "is already in this database" means that
    update was run before. A run that stops with an error changes nothing: go on to the next file.
 3. In Supabase, under Authentication, turn on email confirmation and make sure the authenticator
-   app (TOTP) option for multi-factor authentication is on.
+   app (TOTP) option for multi-factor authentication is on. Under URL Configuration, set the Site
+   URL to the address Caliber runs at (http://localhost:3000 here, the live address in production)
+   and add that address followed by `/**` to the Redirect URLs, so links in sign-up and password
+   emails come back to Caliber.
 4. Copy `.env.example` to `.env.local` and fill in the Supabase URL and keys.
 5. `npm install`, then `npm run dev`, and open http://localhost:3000.
 6. Create an account, set up a store, then open `/s/<your-link>` to book a test transfer.
@@ -151,7 +161,8 @@ in Vercel. Redeploy after setting them. The pages are drafts until your lawyer r
   and Find anything (reading names, phone numbers however they're typed, codes and record
   numbers; that no search can change the shape of the database query; that every word must
   match; exact matches first; when a scan opens a record; and which pages each person is
-  offered).
+  offered), and the password reset link (only for the person, browser and hour it was made for,
+  and it can't be made or stretched by hand) and the messages for sign-up and reset emails.
 - `npm run test:db`: starts a throwaway local Postgres, applies every migration, and checks
   store separation, numbering, status rules, the checklist rule, the audit log, that staff
   cannot delete transfers, invites and roles, the last-owner rule, rate limits, text consent
@@ -273,6 +284,15 @@ and otherwise Vercel's production address (your own domain, once you add one in 
 Until an email service is connected, the Team page says so and staff invites are sent by
 copying the invite link.
 
+Sign-up and password emails come from Supabase, not from Caliber's notices. Supabase's built-in
+sender only emails the members of your Supabase team, about 2 an hour, so before the first store
+signs up, set a custom email server under Authentication, then Emails, then SMTP Settings (the
+same Postmark account works: server `smtp.postmarkapp.com`, port 587, the Server API token as both
+user name and password). The email limit then starts at 30 an hour; change it under
+Authentication, then Rate Limits. Under Authentication, then URL Configuration, the Site URL must
+be the live address, with that address followed by `/**` in the Redirect URLs (add the new one
+when you move to your own domain). Point an uptime monitor at `/api/health`.
+
 Customer pages (booking, transfer and repair status) read the database with
 `SUPABASE_SERVICE_ROLE_KEY`; staff pages don't. If that key is missing or wrong, customers see
 "Page not found" while the desk works. The desk checks this on every load and shows the cause
@@ -325,11 +345,12 @@ Keep the logo's clear space equal to the brass round's width, and never stretch,
 - [ ] Confirm in writing that your billing processor accepts FFL customers.
 - [ ] Terms of Service and Privacy Policy reviewed by a lawyer.
 - [ ] Supabase: MFA on, point-in-time backups on, separate projects for testing and production.
-- [ ] Add error monitoring (Sentry) and an uptime check.
+- [ ] Supabase: a custom email server (SMTP) for sign-up and password emails, and the Site URL set to the live address (see Deploy).
+- [ ] An uptime monitor on `/api/health`, and error monitoring (Sentry).
 - [ ] Lawyer reviews what Caliber now keeps: staff sign-in IP addresses and devices, and background check results and dates.
 - [ ] Lawyer, and if possible an ATF Industry Operations Investigator, reviews the bound book against 27 CFR 478.125 and ATF Ruling 2016-1 before the first store turns it on.
 - [ ] Supabase Pro with daily backups before any store keeps its bound book in Caliber.
-- [ ] Set `CONTACT_EMAIL` so `/.well-known/security.txt` tells researchers where to report security problems.
+- [ ] Set `CONTACT_EMAIL` so stores see where to get help (sign-in pages and the store menu) and `/.well-known/security.txt` tells researchers where to report security problems.
 
 ## Roadmap
 

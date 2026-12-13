@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { accountContext } from "@/lib/staff";
 import { Logo } from "@/components/Logo";
+import { SupportLine } from "@/components/SupportLine";
 import { signOut, verifyTwoStep } from "../actions";
 
 export const metadata: Metadata = { title: "Enter your code" };
@@ -26,6 +27,7 @@ export default async function VerifyTwoStep({ searchParams }: { searchParams: Pr
           <button type="submit">Verify and continue</button>
         </form>
         <p className="muted">Lost your phone? Ask your store owner to reset two-step sign-in for you. Owners: contact Caliber support.</p>
+        <SupportLine lead="Owners:" />
         <form action={signOut}><button className="alt" type="submit">Sign out</button></form>
       </main>
     </>
